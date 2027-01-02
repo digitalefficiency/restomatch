@@ -123,7 +123,7 @@ describe('payRun.preflight (read)', () => {
     const copy = await addInvoice(A, {
       invoiceNumber: 'FA-COPY',
       totalInclVat: '900.00',
-      ocrPayload: { duplicateOf: { invoiceId: twin.id, invoiceNumber: 'FA-TWIN', basis: 'cross_channel' } } as never,
+      ocrPayload: { raw: { duplicateOf: { invoiceId: twin.id, invoiceNumber: 'FA-TWIN', basis: 'cross_channel' } } } as never,
     });
     const res = await caller(A, 'bookkeeper').payRun.preflight();
     expect(res.enabled).toBe(true);

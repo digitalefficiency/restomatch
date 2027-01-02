@@ -597,6 +597,14 @@ describe('an invoice that waits to be linked', () => {
     expect(tell({ ...row, consolidated }, { detail, ctx: { locale: 'en' } })).toEqual({ ...NOTHING, notes: en });
   });
 
+  it('a consolidated invoice where the restaurant releases them: who does, and where', () => {
+    expect(tell({ ...row, consolidated: true }, { detail: heldFor('pending_link'), ctx: { releases: true } }).notes).toEqual([
+      'חשבונית מרכזת.',
+      'בעלים או ניהול משחררים אותה לתשלום במסך החשבונית.',
+      NOT_COUNTED,
+    ]);
+  });
+
   it.each<[string, number]>([
     ['a gap', 2_000],
     ['a negative gap, as a waiting credit invoice has', -2_000],
@@ -679,7 +687,7 @@ describe('an invoice that waits to be linked and has an open gap', () => {
   });
 });
 
-describe('an open gap that the approvals desk can only link, not decide', () => {
+describe('an open gap of an invoice without an order', () => {
   const noOrder = { reason: NO_PHRASE, openAgorot: agorot() } as const;
   /** Is it a duplicate? The bookkeeper decides. */
   const isItCopy = { ruleId: 'duplicate-invoice', kind: 'duplicate', blockPricePercent: null, bandAgorot: null } as const;
@@ -693,7 +701,13 @@ describe('an open gap that the approvals desk can only link, not decide', () => 
     ['an invoice that waits for its order', waiting, [makeArrivalGap()]],
     ['the same before the queue is read', waiting, 'loading'],
     ['the same with ₪ in another gap of it', waitingWithVat, [makeArrivalGap()]],
+  ])('%s: this is a decision, linked or paid as billed', (_what, row, queue) => {
+    expect(tell(row, { queue }).action).toEqual(toDesk('gap-1'));
+  });
+
+  it.each<[string, RegisterRow, StoryInput['queue']]>([
     ['a held copy with no order', copy, [makeArrivalGap()]],
+    ['the same before the queue is read', copy, 'loading'],
   ])('%s: to the same gap on the desk, with no word of a decision', (_what, row, queue) => {
     expect(tell(row, { queue }).action).toEqual({ kind: 'desk', href: '/dashboard/approvals?invoice=invoice-1&sel=gap-1' });
   });

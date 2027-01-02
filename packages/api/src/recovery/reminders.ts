@@ -19,8 +19,11 @@ import type { ReportLocale } from '../reports/money';
 import { chaseMoney, ddMM, validEmail, waPhoneE164 } from './chase';
 import { creditSuggestions } from './creditSuggest';
 import { owedAgorot } from './owed';
-import { CHASE_DEFAULTS, awaitingChaseSql, chaseKindOf, rechaseDueSql, type ChaseKind, type ChaseOptions } from './overdue';
-import { OVERDUE_DAYS, syncClaims } from './service';
+import { CHASE_DEFAULTS, CHASE_STATUSES, awaitingChaseSql, chaseKindOf, rechaseDueSql, type ChaseKind, type ChaseOptions } from './overdue';
+import { claimLinkUrl, mintClaimLink } from '../claimPortal/service';
+import { supplierAppBaseUrl } from '../supplierConfirm/documentExtension';
+import { replyPageOn } from './letters';
+import { OVERDUE_DAYS, lockClaims, syncClaims } from './service';
 
 /**
  * AU-03 · the 08:30 recovery digest (catalogue A12). A claim still waiting on
@@ -324,6 +327,10 @@ export interface SupplierReminderDraft {
   /** When the oldest overdue request went out (the letter, else the claim): the reminder's "ששלחנו ב-{date}". */
   oldestSentAt: string | null;
   claimIds: string[];
+  /** A fresh link to each letter that still waits for an answer, oldest first; empty while the reply page is off. */
+  replyUrls: string[];
+  /** When a person last recorded a reminder on these requests. */
+  remindedAt: string | null;
 }
 
 /**
@@ -346,6 +353,7 @@ export async function supplierReminderDraft(
   restaurantId: string,
   supplierId: string,
   now: Date = new Date(),
+  env: NodeJS.ProcessEnv = process.env,
 ): Promise<SupplierReminderDraft> {
   const [s] = await db
     .select({ id: suppliers.id, name: suppliers.name, nameEn: suppliers.nameEn, email: suppliers.contactEmail, whatsapp: suppliers.contactWhatsapp })
@@ -357,7 +365,9 @@ export async function supplierReminderDraft(
   const res = await db.execute(sql`
     SELECT c.id, GREATEST(0, c.amount_agorot - c.credited_agorot) AS outstanding,
            c.discrepancy_id, c.credited_agorot, mr.invoice_id AS finding_invoice_id,
-           COALESCE(c.letter_sent_at, c.claimed_at) AS sent_at,
+           COALESCE(c.letter_sent_at, c.claimed_at) AS sent_at, c.status, c.letter_id,
+           (SELECT max(e.created_at) FROM recovery_events e
+             WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId} AND e.note LIKE ${`${REMINDER_NOTE}%`}) AS reminded_at,
            ((${now.toISOString()}::timestamptz AT TIME ZONE tz.tz)::date
              - (COALESCE(c.letter_sent_at, c.claimed_at) AT TIME ZONE tz.tz)::date)::int AS waiting
     FROM recovery_claims c
@@ -372,6 +382,15 @@ export async function supplierReminderDraft(
   // Only claims that still owe on the one basis (capped share less credited; R5-1), in order.
   const owedAll = await owedAgorot(db, restaurantId, stored as never);
   const rows = stored.filter((_, k) => owedAll[k]! > 0);
+  const replyUrls: string[] = [];
+  const letterIds = new Set(rows.filter((r) => r.status === 'letter_sent' && r.letter_id).map((r) => String(r.letter_id)));
+  if (letterIds.size > 0 && (await replyPageOn(db, restaurantId, env))) {
+    for (const letterId of letterIds) {
+      const link = await mintClaimLink(db, restaurantId, supplierId, { now, env, letterId });
+      if (link) replyUrls.push(claimLinkUrl(supplierAppBaseUrl(env), link.token));
+    }
+  }
+  const reminded = rows.filter((r) => r.reminded_at).map((r) => new Date(r.reminded_at as string | Date).getTime());
   return {
     supplierId: s.id,
     supplierName: s.name,
@@ -383,5 +402,54 @@ export async function supplierReminderDraft(
     oldestDays: rows.length ? Number(rows[0]!.waiting) : 0,
     oldestSentAt: rows.length ? new Date(rows[0]!.sent_at as string | Date).toISOString() : null,
     claimIds: rows.map((r) => String(r.id)),
+    replyUrls,
+    remindedAt: reminded.length ? new Date(Math.max(...reminded)).toISOString() : null,
   };
+}
+
+/** The event note of a reminder a person handed to WhatsApp or mail. */
+export const REMINDER_NOTE = 'reminder sent';
+
+/**
+ * The press that opens a reminder records it: one event per claim (its status
+ * does not move) and `last_reminder_at`, so the morning digest does not ask for
+ * the same chase again. Sends nothing. A second press on the same restaurant
+ * day records nothing more. A foreign claim is NOT_FOUND; a claim of another
+ * supplier, or one that no longer waits on the supplier, is a CONFLICT.
+ */
+export async function recordReminder(
+  db: Database,
+  restaurantId: string,
+  input: { supplierId: string; claimIds: string[]; channel: 'whatsapp' | 'email'; actorId: string; now?: Date },
+): Promise<{ remindedAt: string; recorded: number }> {
+  const now = input.now ?? new Date();
+  const ids = await lockClaims(db, restaurantId, [...new Set(input.claimIds)]);
+  const claims = await db
+    .select({ id: recoveryClaims.id, supplierId: recoveryClaims.supplierId, status: recoveryClaims.status })
+    .from(recoveryClaims)
+    .where(and(eq(recoveryClaims.restaurantId, restaurantId), inArray(recoveryClaims.id, ids)));
+  if (claims.some((c) => c.supplierId !== input.supplierId || !(CHASE_STATUSES as readonly string[]).includes(c.status))) {
+    throw new TRPCError({ code: 'CONFLICT', message: 'these requests changed since the reminder was opened — refresh' });
+  }
+  const res = await db.execute(sql`
+    INSERT INTO recovery_events (restaurant_id, claim_id, from_status, to_status, actor_id, note, created_at)
+    SELECT c.restaurant_id, c.id, c.status, c.status, ${input.actorId}::uuid, ${`${REMINDER_NOTE} (${input.channel})`}, ${now.toISOString()}::timestamptz
+    FROM recovery_claims c
+    JOIN restaurants r ON r.id = c.restaurant_id
+    WHERE c.restaurant_id = ${restaurantId} AND c.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND NOT EXISTS (
+        SELECT 1 FROM recovery_events e
+        WHERE e.claim_id = c.id AND e.restaurant_id = ${restaurantId} AND e.note LIKE ${`${REMINDER_NOTE}%`}
+          AND (e.created_at AT TIME ZONE COALESCE(r.timezone, 'Asia/Jerusalem'))::date
+            = (${now.toISOString()}::timestamptz AT TIME ZONE COALESCE(r.timezone, 'Asia/Jerusalem'))::date)
+    RETURNING claim_id
+  `);
+  const recorded = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])).length;
+  if (recorded > 0) {
+    await db
+      .update(recoveryClaims)
+      .set({ lastReminderAt: now })
+      .where(and(eq(recoveryClaims.restaurantId, restaurantId), inArray(recoveryClaims.id, ids)));
+  }
+  return { remindedAt: now.toISOString(), recorded };
 }

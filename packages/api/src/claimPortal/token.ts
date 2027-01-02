@@ -6,14 +6,14 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
  * TOKEN FORMAT (stateless, no DB row, no schema change)
  *
  *   c1.<payload>.<sig>   payload = base64url( restaurantId(16) ‖ supplierId(16) ‖ issuedAt(uint32 BE, unix s) )
- *   c2.<payload>.<sig>   the same ‖ letterId(16): the G-03 `claim_letters` row (0071, deploys 24.11).
- *                        Signed now; per-letter scoping switches on once claim_letters is deployed
- *                        (until then the scope is supplier + letter_sent_at ≤ issuedAt for both shapes).
+ *   c2.<payload>.<sig>   the same ‖ letterId(16): one `claim_letters` row. The link opens exactly
+ *                        that letter, and nothing until the letter was recorded as sent.
  *     (the version prefix is inside the HMAC input, so c1 and c2 cannot be swapped)
  *     sig     = base64url( HMAC-SHA256(key, "restomatch/claim-portal/v1" ‖ 0x00 ‖ payload-bytes) )
  *
- * - The lifetime is NOT in the token: it is always `issuedAt + 72 h`, so a
- *   signing bug can never mint a longer link.
+ * - The lifetime is NOT in the token: it follows from the version, `issuedAt + 72 h`
+ *   for c1 and `issuedAt + 14 days` for c2, so a signing bug can never mint a longer link.
+ *   (c2 is bound to one recorded letter and dies with it, so it may outlive the answer window.)
  * - The key is `CLAIM_PORTAL_SECRET` (≥ 32 chars, Phase-6, set by a human). No
  *   secret ⇒ nothing verifies and nothing can be minted: the portal is OFF.
  * - Verification order: length cap → exact shape regex → constant-time HMAC
@@ -21,10 +21,14 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
  *   tell "bad signature" from "malformed").
  * - Rotating the secret revokes every outstanding link at once. A single link
  *   is "revoked" by moving its claims out of `letter_sent` (the portal answers
- *   only `letter_sent` lines).
+ *   only `letter_sent` lines); a c2 link also by taking its letter back.
  */
 
+/** c1, a supplier's link. */
 export const CLAIM_LINK_TTL_MS = 72 * 60 * 60 * 1000;
+/** c2, the link of one recorded letter. */
+export const CLAIM_LETTER_LINK_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const TTL_MS = { c1: CLAIM_LINK_TTL_MS, c2: CLAIM_LETTER_LINK_TTL_MS } as const;
 export const CLAIM_SECRET_MIN_LENGTH = 32;
 const DOMAIN = 'restomatch/claim-portal/v1';
 const BASE_BYTES = 36;
@@ -46,7 +50,8 @@ export interface ClaimLinkClaims {
 
 export type ClaimTokenCheck =
   | { ok: true; claims: ClaimLinkClaims }
-  | { ok: false; error: 'NOT_FOUND' | 'EXPIRED' };
+  /** `link`: an expired c2 names its letter, so the caller can tell "expired" from "never sent / taken back". */
+  | { ok: false; error: 'NOT_FOUND' | 'EXPIRED'; link?: ClaimLinkClaims };
 
 /** The signing secret, or null when the portal is off (unset / too short). */
 export function claimPortalSecret(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -93,12 +98,12 @@ export function signClaimToken(
   if (input.letterId) uuidBytes(input.letterId).copy(payload, 36);
   const token = `${version}.${payload.toString('base64url')}.${sign(secret, version, payload).toString('base64url')}`;
   const issuedAt = new Date(seconds * 1000);
-  return { token, issuedAt, expiresAt: new Date(issuedAt.getTime() + CLAIM_LINK_TTL_MS) };
+  return { token, issuedAt, expiresAt: new Date(issuedAt.getTime() + TTL_MS[version]) };
 }
 
 /**
  * Verify a raw token. Malformed, forged, wrong-secret and portal-off are all
- * NOT_FOUND; only a genuine link past its 72 h is EXPIRED. A link "issued" in
+ * NOT_FOUND; only a genuine link past its lifetime is EXPIRED. A link "issued" in
  * the future (clock skew > 5 min or a forged clock) is NOT_FOUND.
  */
 export function verifyClaimToken(
@@ -125,16 +130,14 @@ export function verifyClaimToken(
 
   const issuedAt = new Date(payload.readUInt32BE(32) * 1000);
   if (issuedAt.getTime() > now.getTime() + 5 * 60 * 1000) return { ok: false, error: 'NOT_FOUND' };
-  const expiresAt = new Date(issuedAt.getTime() + CLAIM_LINK_TTL_MS);
-  if (expiresAt.getTime() <= now.getTime()) return { ok: false, error: 'EXPIRED' };
-  return {
-    ok: true,
-    claims: {
-      restaurantId: bytesUuid(payload.subarray(0, 16)),
-      supplierId: bytesUuid(payload.subarray(16, 32)),
-      letterId: version === 'c2' ? bytesUuid(payload.subarray(36, 52)) : null,
-      issuedAt,
-      expiresAt,
-    },
+  const expiresAt = new Date(issuedAt.getTime() + TTL_MS[version]);
+  const claims: ClaimLinkClaims = {
+    restaurantId: bytesUuid(payload.subarray(0, 16)),
+    supplierId: bytesUuid(payload.subarray(16, 32)),
+    letterId: version === 'c2' ? bytesUuid(payload.subarray(36, 52)) : null,
+    issuedAt,
+    expiresAt,
   };
+  if (expiresAt.getTime() <= now.getTime()) return { ok: false, error: 'EXPIRED', ...(claims.letterId ? { link: claims } : {}) };
+  return { ok: true, claims };
 }

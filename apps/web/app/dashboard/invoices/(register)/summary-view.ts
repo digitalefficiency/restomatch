@@ -105,13 +105,13 @@ function waitingNotes({ row, ctx, detail }: StoryInput): Pick<Story, 'notes' | '
   // The month's spend leaves an unlinked invoice out; the leak does not when it already has a gap.
   const outside = row.gapAgorot === 0 ? [t('list.summary.notCounted')] : [];
   const sentences = row.consolidated
-    ? [t('list.summary.consolidated'), t('list.summary.consolidatedNote'), ...outside]
+    ? [t('list.summary.consolidated'), t(ctx.releases ? 'list.summary.consolidatedRelease' : 'list.summary.consolidatedNote'), ...outside]
     : [t('list.summary.waitOrder'), ...outside];
   return { notes: sentences.map((sentence) => said(sentence)), missing: null };
 }
 
 function actionOf(row: RegisterRow, holding: Holding, pageOpen: boolean, ctx: RowContext): StoryAction {
-  if (holding.decideGapId == null) return { kind: 'theirs', text: notYoursText(holding.role, 'short', ctx.locale) };
+  if (holding.decideGapId == null) return { kind: 'theirs', text: notYoursText(holding.role, 'short', ctx.locale, holding.shared) };
   if (pageOpen) return { kind: 'page', href: pageQuestionHref(row.id) };
   return { kind: onlyToLink(row) ? 'desk' : 'decide', href: deskHref(row.id, holding.decideGapId) };
 }

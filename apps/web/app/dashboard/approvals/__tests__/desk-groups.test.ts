@@ -65,6 +65,7 @@ const BASE: QueueItem = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'owner',
+  shared: false,
   since: at('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };
@@ -76,7 +77,7 @@ function row(id: string, role: 'owner' | 'manager' | 'bookkeeper' | 'unrouted', 
 }
 
 function entry(role: 'owner' | 'manager' | 'bookkeeper', count: number, o: Partial<QueueSummary['byRouting'][number]> = {}) {
-  return { role, count, unroutedCount: 0, openAgorot: { excl: count * 1000, incl: 0, vat: 0 }, mine: false, canAct: true, ...o };
+  return { role, count, unroutedCount: 0, openAgorot: { excl: count * 1000, incl: 0, vat: 0 }, mine: false, canAct: true, actCount: count, ...o };
 }
 
 const SUMMARY: QueueSummary = {
@@ -91,6 +92,7 @@ const SUMMARY: QueueSummary = {
   pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
   byRouting: [],
+  supplierChecks: null,
   invoices: { count: 0, totalInclVatAgorot: 0 },
   timeZone: 'Asia/Jerusalem',
 };

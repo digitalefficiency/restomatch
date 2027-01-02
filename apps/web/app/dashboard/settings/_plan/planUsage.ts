@@ -1,3 +1,5 @@
+import { newWorkStopped, type NewWorkInput } from '@/lib/components/newWork';
+
 /**
  * W3-07a slice 2 · "תוכנית ושימוש": a READ-ONLY view of what getEntitlements /
  * getQuota already return. Nothing here redefines a limit or a price; it only
@@ -14,6 +16,8 @@ export interface PlanUsageInput {
   /** Omitted when the caller can't see the other restaurants on the account; the row is then skipped. */
   restaurantsUsed?: number;
   seatsUsed: number;
+  /** settings.newWork for the caller's role; null = nothing to tell. */
+  newWork?: NewWorkInput | null;
 }
 
 export type UsageTone = 'T4' | 'T2';
@@ -38,7 +42,9 @@ function row(key: UsageRow['key'], used: number, limit: number | null, blocked =
 }
 
 export function planUsageRows(input: PlanUsageInput): UsageRow[] {
-  const rows = [row('scans', input.scans.used, input.scans.metered ? input.scans.limit : null, !input.scans.withinLimit)];
+  // Stopped new work also reads `withinLimit: false`; the notice says so, and "close to the limit" would be untrue.
+  const blocked = !input.scans.withinLimit && !newWorkStopped(input.newWork);
+  const rows = [row('scans', input.scans.used, input.scans.metered ? input.scans.limit : null, blocked)];
   if (input.restaurantsUsed !== undefined) rows.push(row('restaurants', input.restaurantsUsed, input.limits.restaurants));
   rows.push(row('seats', input.seatsUsed, input.limits.seatsPerRestaurant));
   return rows;

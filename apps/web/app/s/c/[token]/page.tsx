@@ -5,6 +5,7 @@ import { Clock } from 'lucide-react';
 import { displayName } from '@/lib/components';
 import { formatDate, formatDateTime } from '@/lib/i18n/format';
 import { getLocale } from '@/lib/i18n/server';
+import { amountText, basisText } from '@/lib/invoices/words';
 import { formatIls } from '@/lib/money';
 import { claimLetterView } from '@/app/api/claims/data';
 import { AuthShell } from '../../../(auth)/_components/AuthShell';
@@ -37,7 +38,7 @@ function Shell({ title, body }: { title: string; body: string }) {
 
 /**
  * H-06ʰ — the supplier's reply link for a "מכתב בקשת זיכוי". No account, no
- * session: the signed 72 h token is the credential. Unknown / forged / off ⇒ the
+ * session: the signed, time-limited token is the credential. Unknown / forged / off ⇒ the
  * portal's own not-found; expired ⇒ explains itself and how to get a new link.
  */
 export default async function ClaimLetterPage({ params }: { params: Promise<{ token: string }> }) {
@@ -65,7 +66,10 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
     item: displayName(l.item ?? "", l.itemEn, locale).primary,
     reason: c.reasons[l.reason],
     amount: ils(l.amountAgorot),
+    basis: basisText(l.basis, locale),
   }));
+  // Two VAT bases are never one sum: each has its own amount.
+  const amount = v.totals.map((s) => amountText(s.agorot, s.basis, locale)).join(' · ');
 
   return (
     <AuthShell width="xl" plain>
@@ -86,14 +90,14 @@ export default async function ClaimLetterPage({ params }: { params: Promise<{ to
       ) : (
         <>
           <p className="mt-5 text-base text-ink">
-            {fill(c.intro, { supplier: supplier || '', amount: ils(v.totalAgorot) })}
+            {fill(c.intro, { supplier: supplier || '', amount })}
           </p>
           <p className="mt-2 text-sm text-muted">{c.goodFaith}</p>
           <ClaimAnswerForm
             token={token}
             restaurant={v.restaurantName}
             lines={lines}
-            totalText={ils(v.totalAgorot)}
+            totals={v.totals.map((s) => ({ amount: ils(s.agorot), basis: basisText(s.basis, locale) }))}
           />
         </>
       )}

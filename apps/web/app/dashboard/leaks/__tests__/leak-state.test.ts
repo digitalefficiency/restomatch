@@ -19,8 +19,8 @@ describe('the leak pages’ "no data yet" CTA', () => {
 
   it('the target needs no feature flag, so it exists for a fresh tenant with every flag off', () => {
     expect(canFollowPath({ role: 'owner', features: [] }, NO_DATA_CTA_HREF)).toBe(true);
-    // …unlike the inbox, which 404s with the ingest flags off.
-    expect(canFollowPath({ role: 'owner', features: [] }, '/dashboard/inbox')).toBe(false);
+    // …unlike the credit requests, which 404 with their flag off.
+    expect(canFollowPath({ role: 'owner', features: [] }, '/dashboard/recovery')).toBe(false);
   });
 
   it('roles that cannot open receiving get no CTA (the hint alone, as on the home)', () => {

@@ -107,6 +107,7 @@ const BASE: QueueItem = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'owner',
+  shared: false,
   since: new Date('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };
@@ -299,6 +300,7 @@ const SUMMARY: QueueSummary = {
   others: { count: 0, amountIls: 0, byRole: [] },
   // INV-00's summary facts (#397): every open row by the role that decides it, the open invoices, the zone.
   byRouting: [],
+  supplierChecks: null,
   invoices: { count: 0, totalInclVatAgorot: 0 },
   timeZone: 'Asia/Jerusalem',
 };
@@ -589,7 +591,7 @@ describe('the evidence top line and body', () => {
   });
 
   it('INV-04 slice 10: "הכול מטופל" only when the server counts no open gap for anyone; else "אין פער שמחכה לכם."', () => {
-    const open = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 2, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: false, canAct: false }] };
+    const open = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 2, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: false, canAct: false, actCount: 0 }] };
     const empty = byTestId(panel(ctl(null, { summary: open })), 'approvals-empty');
     expect(text(empty)).not.toContain('הכול מטופל');
     expect(text(outer(empty, 'role="heading"'))).toBe('אין פער שמחכה לכם.');
@@ -758,7 +760,7 @@ describe('the decision bar variants', () => {
     expect(byTestId(html, 'decide-approve')).toMatch(/<bdi class="num whitespace-nowrap"[^>]*>[^<]*104\.80[^<]*<\/bdi>/);
     expect(byTestId(html, 'decide-escalate')).toBe(''); // the owner never escalates
     // INV-04 slice 10: the hint counts what the viewer may decide (the server's byRouting), less this gap.
-    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true, actCount: 4 }] };
     expect(text(byTestId(bar(ctl(BASE, { summary: four })), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
   });
 
@@ -954,7 +956,7 @@ describe('the decision bar variants', () => {
     const body = byTestId(panel(ctl(BASE), { mode: 'single' }), 'approval-evidence');
     expect(byTestId(body, 'match-table')).not.toContain('xl:');
     // INV-04 slice 10: the landing says what the desk says (it is narrowed to one invoice, and so are the counts).
-    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true }] };
+    const four = { ...SUMMARY, byRouting: [{ role: 'owner' as const, count: 4, unroutedCount: 0, openAgorot: { excl: 0, incl: 0, vat: 0 }, mine: true, canAct: true, actCount: 4 }] };
     expect(text(byTestId(bar(ctl(BASE, { summary: four }), { mode: 'single' }), 'desk-next-line'))).toBe('אחריו נשארים עוד 3 פערים');
   });
 
@@ -1311,6 +1313,6 @@ describe('INV-04 slice 10 · the keys legend draws only what the current row all
     expect(legend({ decide: 'claimPay', escalate: true, undo: true })).toBe('JKמעבר1בקשת זיכוי2כפי שחויב3לבעליםZביטול');
     expect(legend({ decide: 'duplicate', escalate: false, undo: false })).toBe('JKמעבר1אל תשלמו2שלמו');
     expect(legend({ decide: 'review', escalate: false, undo: false })).toBe('JKמעבר1סמנו כנבדק');
-    expect(legend({ decide: 'link', escalate: false, undo: false })).toBe('JKמעבר1שייכו להזמנה');
+    expect(legend({ decide: 'link', escalate: false, undo: false })).toBe('JKמעבר1שייכו להזמנה2כפי שחויב');
   });
 });

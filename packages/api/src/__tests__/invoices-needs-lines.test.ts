@@ -77,6 +77,13 @@ describe('invoices.needsLines', () => {
     expect(r.rows.find((x) => x.id === empty)!.supplierName).toBe(A.supplierName);
   });
 
+  it('AU-10: an uploaded file read with no lines is listed; a typed or an imported invoice never is', async () => {
+    const uploaded = await addInvoice(A, { invoiceNumber: 'U-1', source: 'manual', rawImageUrl: `invoices/${A.restaurantId}/u.pdf` });
+    await addInvoice(A, { invoiceNumber: 'M-2', source: 'manual' });
+    await addInvoice(A, { invoiceNumber: 'I-2', source: 'platform' });
+    expect((await callerOf(A).invoices.needsLines()).rows.map((x) => [x.id, x.reason])).toEqual([[uploaded, 'no_lines']]);
+  });
+
   it('a failed read still in ocr_pending is listed (the worker gave up)', async () => {
     const id = await addInvoice(A, {
       status: 'ocr_pending',

@@ -15,6 +15,8 @@ export interface ClaimFormLine {
   reason: string;
   /** ₪, already formatted by formatIls() on the server. */
   amount: string;
+  /** "לפני מע״מ", as the letter says it. */
+  basis: string;
 }
 
 type Answer = 'agree' | 'check';
@@ -32,12 +34,13 @@ export function ClaimAnswerForm({
   token,
   restaurant,
   lines,
-  totalText,
+  totals,
 }: {
   token: string;
   restaurant: string;
   lines: ClaimFormLine[];
-  totalText: string;
+  /** One for each VAT basis of the letter. */
+  totals: { amount: string; basis: string }[];
 }) {
   const c = claimCopy(useLocale());
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -48,10 +51,7 @@ export function ClaimAnswerForm({
   const answered = lines.filter((l) => answers[l.claimId]);
 
   async function send() {
-    if (answered.length === 0) {
-      setPhase({ kind: 'error', message: c.pickOne });
-      return;
-    }
+    if (answered.length === 0) return;
     setPhase({ kind: 'sending' });
     const body = {
       lines: answered.map((l) => ({
@@ -121,7 +121,10 @@ export function ClaimAnswerForm({
                   <legend className="w-full">
                     <span className="flex items-baseline justify-between gap-3">
                       <span className="text-base font-semibold text-ink">{l.item}</span>
-                      <bdi className="shrink-0 text-base font-bold tabular-nums text-ink">{l.amount}</bdi>
+                      <span className="shrink-0 text-end">
+                        <bdi className="block text-base font-bold tabular-nums text-ink">{l.amount}</bdi>
+                        <span className="block text-sm font-normal text-muted">{l.basis}</span>
+                      </span>
                     </span>
                     {l.invoice ? <span className="mt-0.5 block text-sm text-muted">{l.invoice}</span> : null}
                     <span className="mt-1 block text-sm text-ink">{l.reason}</span>
@@ -167,10 +170,16 @@ export function ClaimAnswerForm({
         })}
       </ul>
 
-      <p className="flex items-baseline justify-between text-base font-semibold text-ink">
+      <div className="flex items-baseline justify-between gap-3 text-base font-semibold text-ink" data-testid="claim-portal-total">
         <span>{c.total}</span>
-        <bdi className="tabular-nums">{totalText}</bdi>
-      </p>
+        <span className="grid gap-1 text-end">
+          {totals.map((s) => (
+            <span key={s.basis}>
+              <bdi className="tabular-nums">{s.amount}</bdi> <span className="text-sm font-normal text-muted">{s.basis}</span>
+            </span>
+          ))}
+        </span>
+      </div>
 
       <label className="block text-sm text-ink">
         {c.creditNoteNumber}
@@ -194,7 +203,7 @@ export function ClaimAnswerForm({
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 grid gap-2 bg-bg/95 py-3 sm:grid-cols-[auto_1fr]">
+      <div className="sticky bottom-0 -mx-1 grid gap-2 bg-bg px-1 py-3 sm:grid-cols-[auto_1fr]">
         <Button
           type="button"
           variant="secondary"
@@ -202,8 +211,8 @@ export function ClaimAnswerForm({
         >
           {c.agreeAll}
         </Button>
-        <Button type="submit" variant="primary" loading={phase.kind === 'sending'}>
-          {phase.kind === 'sending' ? c.sending : fill(c.submit, { count: answered.length })}
+        <Button type="submit" variant="primary" fullWidth loading={phase.kind === 'sending'} disabled={answered.length === 0} disabledReason={c.pickOne}>
+          {phase.kind === 'sending' ? c.sending : answered.length === 0 ? c.submit : answered.length === 1 ? c.submitOne : fill(c.submitMany, { count: answered.length })}
         </Button>
       </div>
     </form>

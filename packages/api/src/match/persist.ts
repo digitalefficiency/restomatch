@@ -23,7 +23,7 @@ import { HELD_FOR_RECEIPTS_KEY } from '@restomatch/charts';
 import { evaluateApproval, type ApprovalContext } from '../approvals/engine';
 import { buildRules } from '../approvals/engine';
 import { logActivity } from '../activity';
-import { canActOn } from '../lib/roles';
+import { canActOn, canDecideGap } from '../lib/roles';
 import { writePriceHistoryForInvoice } from './priceHistory';
 import { EMAIL_COPY, fill } from '../notifications/copy';
 import { formatIlsAgorot } from '../reports/money';
@@ -77,7 +77,7 @@ export interface PriorDecision {
  */
 export function decisionStillApplies(
   prior: PriorDecision,
-  next: { type: string; severity: string; deltaAmount: number; requiredRole: UserRole | null; duplicateKey?: string | null },
+  next: { type: string; severity: string; deltaAmount: number; requiredRole: UserRole | null; ruleId?: string | null; duplicateKey?: string | null },
 ): boolean {
   if (prior.severity !== next.severity) return false;
   if (Math.round(Math.abs(next.deltaAmount) * 100) > Math.round(Math.abs(prior.deltaAmount) * 100)) return false;
@@ -88,6 +88,11 @@ export function decisionStillApplies(
     const sameRouting = prior.requiresRole === next.requiredRole;
     const deciderMayAct = !!prior.deciderRole && canActOn(prior.deciderRole, next.requiredRole);
     if (!sameRouting && !deciderMayAct) return false;
+    // An arrival is the owner's on both sides of the ₪ limit, so the same routing says nothing: a
+    // manager's release stands only while the manager may still give it.
+    if (next.type === 'UNORDERED_ARRIVAL' && prior.deciderRole === 'manager' && !canDecideGap('manager', { ...next, status: 'open', ruleId: next.ruleId ?? null })) {
+      return false;
+    }
   }
   if (next.type === 'DUPLICATE_INVOICE') {
     if (!prior.duplicateKey || prior.duplicateKey !== next.duplicateKey) return false;
@@ -431,6 +436,7 @@ export async function persistMatchRun(
         severity: d.severity,
         deltaAmount: d.deltaAmount,
         requiredRole: decision.requiredRole,
+        ruleId: decision.ruleId,
         duplicateKey: duplicateKeyOf(input),
       })
         ? paired

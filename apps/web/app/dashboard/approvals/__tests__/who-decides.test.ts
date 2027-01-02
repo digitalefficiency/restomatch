@@ -16,6 +16,7 @@ import { WhoDecidesBody } from '../who-decides-card';
 const he = createTranslator('he', approvals);
 const en = createTranslator('en', approvals);
 const h = createElement as unknown as (type: unknown, props?: Record<string, unknown> | null, ...children: unknown[]) => ReactElement;
+const ALL_ROWS = ['duplicate-invoice', 'large-invoice-without-po', 'no-order-small', 'consolidated', ...CARD_RULES.slice(2)];
 const text = (html: string) => stripTags(html).replace(/[\u2066-\u2069\u200e\u200f]/g, '').replace(/[\u00a0\u202f]/g, ' ');
 
 /** `settings.effective` as the server returns it ({value, isDefault} per key), with overrides. */
@@ -32,7 +33,7 @@ function effective(appr: Partial<typeof DEFAULT_APPROVAL_THRESHOLDS> = {}, block
 
 describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s numbers', () => {
   it('the rules in the engine\'s order (highest priority first), then the engine\'s own fallback, with their roles', () => {
-    const d = whoDecidesData(effective());
+    const d = whoDecidesData(effective(), true);
     const engine = [...buildRules(DEFAULT_APPROVAL_THRESHOLDS)].sort((a, b) => b.priority - a.priority).map((r) => r.id);
     expect(d.order.map((r) => r.id)).toEqual([...engine, 'fallback']);
     expect(Object.fromEntries(d.order.map((r) => [r.id, r.role]))).toMatchObject({
@@ -46,18 +47,30 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
   });
 
   it('the rows the owner approved, in the engine\'s order; the rule for a gap the system acknowledges stays out', () => {
-    const rows = whoDecidesRows(whoDecidesData(effective()), he, 'he');
-    expect(rows.map((r) => r.id)).toEqual([...CARD_RULES]);
+    const rows = whoDecidesRows(whoDecidesData(effective(), true), he, 'he');
+    expect(rows.map((r) => r.id)).toEqual(ALL_ROWS);
     expect(rows.map((r) => r.id)).not.toContain('non-leak-acknowledge');
-    expect(rows.map((r) => r.who)).toEqual(['הנהלת חשבונות', 'בעלים', 'בעלים', 'בעלים', 'בעלים', 'ניהול', apHe.whoDecides.auto, 'ניהול']);
+    expect(rows.map((r) => r.who)).toEqual(['הנהלת חשבונות', 'בעלים', 'בעלים או ניהול', 'בעלים או ניהול', 'בעלים', 'בעלים', 'בעלים', 'ניהול', apHe.whoDecides.auto, 'ניהול']);
   });
 
-  it('an invoice with no order and an unordered item: "בכל סכום", no amount, the owner', () => {
-    const rows = whoDecidesRows(whoDecidesData(effective()), he, 'he');
+  it('an invoice with no order: from the owner\'s amount up the owner alone, under it management too (owner 01.01.2027)', () => {
+    const of = (appr = {}, consolidated = true) => whoDecidesRows(whoDecidesData(effective(appr), consolidated), he, 'he').map((r) => [r.id, text(r.found), r.who]);
+    expect(of()).toContainEqual(['large-invoice-without-po', 'חשבונית בלי הזמנה, 5,000 ₪ כולל מע״מ ומעלה', 'בעלים']);
+    expect(of()).toContainEqual(['no-order-small', 'חשבונית בלי הזמנה, פחות מ־5,000 ₪ כולל מע״מ', 'בעלים או ניהול']);
+    expect(of()).toContainEqual(['consolidated', 'חשבונית מרכזת, בכל סכום', 'בעלים או ניהול']);
+    // The restaurant's own amount; with a limit of 0 nothing is under it, so nothing is management's.
+    expect(of({ largeInvoiceWithoutPo: 2000 })).toContainEqual(['no-order-small', 'חשבונית בלי הזמנה, פחות מ־2,000 ₪ כולל מע״מ', 'בעלים או ניהול']);
+    expect(of({ largeInvoiceWithoutPo: 0 })).toContainEqual(['large-invoice-without-po', 'חשבונית בלי הזמנה, בכל סכום', 'בעלים']);
+    expect(of({ largeInvoiceWithoutPo: 0 }).map(([id]) => id)).not.toContain('no-order-small');
+    // A restaurant with no comparison of consolidated invoices has no release of one.
+    expect(of({}, false).map(([id]) => id)).not.toContain('consolidated');
+  });
+
+  it('an unordered item: "בכל סכום", no amount, the owner', () => {
+    const rows = whoDecidesRows(whoDecidesData(effective(), true), he, 'he');
     const row = (id: string) => rows.find((r) => r.id === id)!;
-    expect(row('large-invoice-without-po').found).toBe('חשבונית בלי הזמנה, בכל סכום');
     expect(row('unordered-item-significant').found).toBe('פריט שלא הוזמן, בכל סכום');
-    for (const id of ['large-invoice-without-po', 'unordered-item-significant']) {
+    for (const id of ['unordered-item-significant']) {
       expect(row(id).found).not.toMatch(/\d|₪/);
       expect(row(id).who).toBe('בעלים');
     }
@@ -72,7 +85,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
       { largeInvoiceWithoutPo: 0, unorderedItemSignificant: 0 },
     ];
     for (const appr of cases) {
-      const d = whoDecidesData(effective(appr));
+      const d = whoDecidesData(effective(appr), true);
       const at = JSON.stringify(appr);
       expect(d.anyAmount.map((x) => x.id)).toEqual(['large-invoice-without-po', 'unordered-item-significant']);
       for (const x of d.anyAmount) {
@@ -93,7 +106,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
   });
 
   it('a kind whose two answers part is left out of the card, never printed "at any amount"', () => {
-    const d = whoDecidesData(effective());
+    const d = whoDecidesData(effective(), true);
     const parted: WhoDecidesData = { ...d, anyAmount: d.anyAmount.map((x) => (x.id === 'unordered-item-significant' ? { ...x, small: 'manager' } : x)) };
     const ids = whoDecidesRows(parted, he, 'he').map((r) => r.id);
     expect(ids).not.toContain('unordered-item-significant');
@@ -109,7 +122,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
   };
 
   it('the default numbers: ₪300 / 5%, ₪50 / 2% (whole shekels), never typed here', () => {
-    const row = byId(whoDecidesData(effective()), he, 'he');
+    const row = byId(whoDecidesData(effective(), true), he, 'he');
     const [large, medium, info] = [row('cumulative-large'), row('cumulative-medium'), row('minor-info')];
     expect(text(large!.found)).toBe('הפערים בחשבונית מעל 300 ₪, או מעל 5%');
     expect(text(medium!.found)).toBe('הפערים בחשבונית בין 50 ₪ ל־300 ₪, או בין 2% ל־5%');
@@ -119,6 +132,7 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
   it('a restaurant\'s own thresholds reach the card (400 / 6%, 60 / 3%), and its blocking price rise (8%)', () => {
     const d: WhoDecidesData = whoDecidesData(
       effective({ cumulativeLargeAmount: 400, cumulativeLargePct: 0.06, cumulativeMediumAmountMin: 60, cumulativeMediumPctMin: 0.03 }, 0.08),
+      true,
     );
     const [large, medium] = [byId(d, he, 'he')('cumulative-large'), byId(d, he, 'he')('cumulative-medium')];
     expect(text(large!.found)).toBe('הפערים בחשבונית מעל 400 ₪, או מעל 6%');
@@ -128,20 +142,20 @@ describe('the card\'s data: the engine\'s order, its fallback, the restaurant\'s
   });
 
   it('English: the same rows in its own words', () => {
-    const rows = whoDecidesRows(whoDecidesData(effective()), en, 'en');
-    expect(rows.map((r) => r.who)).toEqual(['Bookkeeping', 'Owner', 'Owner', 'Owner', 'Owner', 'Management', 'Closes by itself', 'Management']);
+    const rows = whoDecidesRows(whoDecidesData(effective(), true), en, 'en');
+    expect(rows.map((r) => r.who)).toEqual(['Bookkeeping', 'Owner', 'Owner or Management', 'Owner or Management', 'Owner', 'Owner', 'Owner', 'Management', 'Closes by itself', 'Management']);
     expect(rows.find((r) => r.id === 'cumulative-large')!.found).toContain('5%');
-    expect(rows.find((r) => r.id === 'large-invoice-without-po')!.found).toBe('An invoice with no order, at any amount');
+    expect(rows.find((r) => r.id === 'large-invoice-without-po')!.found).toMatch(/^An invoice with no order, .*5,000.* incl\. VAT or more$/);
   });
 });
 
 describe('the card\'s body', () => {
-  const html = renderToStaticMarkup(h(I18nProvider, { locale: 'he' }, h(WhoDecidesBody, { data: whoDecidesData(effective()) })));
+  const html = renderToStaticMarkup(h(I18nProvider, { locale: 'he' }, h(WhoDecidesBody, { data: whoDecidesData(effective(), true) })));
 
   it('the base once, the table in the engine\'s order, what blocks payment, what is information, the two notes', () => {
     expect(text(html)).toContain(apHe.whoDecides.base);
     expect(html.split(apHe.whoDecides.base).length - 1).toBe(1);
-    expect([...html.matchAll(/data-rule-id="([^"]+)"/g)].map((m) => m[1])).toEqual([...CARD_RULES]);
+    expect([...html.matchAll(/data-rule-id="([^"]+)"/g)].map((m) => m[1])).toEqual(ALL_ROWS);
     expect(text(html)).toContain('מחיר שעלה ב־10% ומעלה');
     expect(text(html)).toContain(apHe.types.PRICE_LOWER.label);
     expect(text(html)).toContain('הבעלים יכולים להחליט גם על פער שהגיע לניהול או להנהלת החשבונות.');

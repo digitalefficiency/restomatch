@@ -187,7 +187,7 @@ export function SettingsFrame({
   useEffect(() => {
     if (opened.current === current) return;
     opened.current = current;
-    announce(tt(sectionById(current).titleKey));
+    if (current) announce(tt(sectionById(current).titleKey));
   }, [current, announce, tt]);
   const sections = sectionsFor(role);
   const groups = (['me', 'restaurant'] as SettingsGroup[])

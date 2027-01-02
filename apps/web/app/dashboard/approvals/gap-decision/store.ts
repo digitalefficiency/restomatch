@@ -96,6 +96,7 @@ export const NO_QUEUE_SUMMARY: QueueSummary = {
   pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
   byRouting: [],
+  supplierChecks: null,
   invoices: { count: 0, totalInclVatAgorot: 0 },
   timeZone: 'Asia/Jerusalem',
 };

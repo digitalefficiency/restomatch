@@ -105,8 +105,8 @@ export interface GapActionsProps {
    *  docks the pair on a phone draws the pass-on alone in its card. */
   parts?: 'pair' | 'escalate' | 'both';
   /** 'queue' (the desk, default) or 'screen' (a host with no queue): there, a gap decided elsewhere reads the role's
-   *  sentence with no "הסתירו" (the host reads the server again), and a gap that waits for its order link draws no
-   *  button (the host keeps its own way to the desk). */
+   *  sentence with no "הסתירו" (the host reads the server again), and a gap that waits for its order link draws only
+   *  "שלמו כפי שחויב" (the desk's link leads to this very screen). */
   host?: DecisionHostKind;
   /** A gap the viewer may not decide: its sentence in full (default), or short (a whole-screen dialog's foot). */
   readOnlyForm?: 'full' | 'short';
@@ -171,7 +171,6 @@ export function GapActions({
       </>
     );
   }
-  if (variant === 'link' && host === 'screen') return null;
   const g = d.row;
   const kbd = (key: string) => (singleKeys ? key : undefined);
   const escalateAllowed = parts !== 'pair' && variant !== 'conflict' && d.canEscalate;
@@ -254,20 +253,33 @@ export function GapActions({
       </div>
     );
   } else if (variant === 'link') {
-    // Not a decision: the invoice is linked to its order on the invoice screen (key 1 opens it, as today, P11a).
+    // The link is no decision: key 1 opens the invoice, as before (P11a). Paying without an order is one (owner 01.01.2027).
     pair = (
       <div data-testid="decide-pair" className={PAIR[layout]}>
-        <LinkButton
+        {host === 'queue' ? (
+          <LinkButton
+            variant="secondary"
+            size="lg"
+            href={g.invoiceId ? `/dashboard/invoices/${g.invoiceId}` : '/dashboard/invoices'}
+            kbd={kbd('1')}
+            data-testid="decide-link"
+            data-desk-primary=""
+            className={BTN[layout]}
+          >
+            {t('decision.link')}
+          </LinkButton>
+        ) : null}
+        <Button
           variant="secondary"
           size="lg"
-          href={g.invoiceId ? `/dashboard/invoices/${g.invoiceId}` : '/dashboard/invoices'}
-          kbd={kbd('1')}
-          data-testid="decide-link"
-          data-desk-primary=""
+          kbd={kbd('2')}
+          data-testid="decide-reject"
+          data-desk-primary={host === 'screen' ? '' : undefined}
           className={BTN[layout]}
+          onClick={onPay}
         >
-          {t('decision.link')}
-        </LinkButton>
+          {t('decision.reject')}
+        </Button>
       </div>
     );
   } else if (variant === 'blocked' && blocked) {

@@ -33,6 +33,8 @@ type Dict = {
   note: string;
   notePlaceholder: string;
   submit: string;
+  submitOne: string;
+  submitMany: string;
   pickOne: string;
   sending: string;
   doneTitle: string;
@@ -78,7 +80,9 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     creditNoteNumber: 'מספר חשבונית הזיכוי, אם כבר יש',
     note: 'הערה למסעדה',
     notePlaceholder: 'אפשר להשאיר ריק',
-    submit: 'שליחת התשובה · {count} שורות',
+    submit: 'שליחת התשובה',
+    submitOne: 'שליחת התשובה · שורה אחת',
+    submitMany: 'שליחת התשובה · {count} שורות',
     pickOne: 'נשמח לתשובה לפחות על שורה אחת.',
     sending: 'שולחים…',
     doneTitle: 'תודה! התשובה התקבלה',
@@ -87,7 +91,7 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     empty: 'אין כרגע שורות פתוחות במכתב הזה. תודה על הטיפול!',
     inactiveTitle: 'הקישור לא פעיל',
     inactiveBody: 'ייתכן שהקישור הועתק חלקית. אפשר לפנות למסעדה ולבקש קישור חדש.',
-    expiredBody: 'הקישור היה פעיל 72 שעות. אפשר לבקש מהמסעדה קישור חדש — נשמח לתשובה.',
+    expiredBody: 'הקישור כבר לא פעיל. אפשר לבקש מהמסעדה קישור חדש — נשמח לתשובה.',
     rateLimited: 'היו כאן הרבה ניסיונות ברצף. נסו שוב בעוד כמה דקות.',
     alreadyAnswered: 'על חלק מהשורות כבר התקבלה תשובה. רעננו את הדף כדי לראות מה נשאר.',
     generic: 'משהו לא הסתדר בשליחה. נסו שוב בעוד רגע.',
@@ -123,7 +127,9 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     creditNoteNumber: 'Credit note number, if you already have one',
     note: 'A note for the restaurant',
     notePlaceholder: 'You can leave this empty',
-    submit: 'Send the answer · {count} lines',
+    submit: 'Send the answer',
+    submitOne: 'Send the answer · 1 line',
+    submitMany: 'Send the answer · {count} lines',
     pickOne: 'We’d be glad of an answer on at least one line.',
     sending: 'Sending…',
     doneTitle: 'Thank you! Your answer arrived',
@@ -132,7 +138,7 @@ export const CLAIM_PORTAL_COPY: Record<'he' | 'en', Dict> = {
     empty: 'There are no open lines in this letter right now. Thank you!',
     inactiveTitle: 'This link is not active',
     inactiveBody: 'The link may have been copied only in part. You can ask the restaurant for a new one.',
-    expiredBody: 'This link was active for 72 hours. You can ask the restaurant for a new one — we’d be glad of your answer.',
+    expiredBody: 'This link is no longer active. You can ask the restaurant for a new one — we’d be glad of your answer.',
     rateLimited: 'There were many tries in a row. Please try again in a few minutes.',
     alreadyAnswered: 'Some lines were already answered. Refresh the page to see what is left.',
     generic: 'Something went wrong while sending. Please try again in a moment.',

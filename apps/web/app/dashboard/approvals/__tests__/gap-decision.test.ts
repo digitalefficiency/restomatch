@@ -145,6 +145,7 @@ const BASE: QueueItem = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'owner',
+  shared: false,
   since: new Date('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };
@@ -835,10 +836,15 @@ describe('GapActions: parts, and the form for a host with no queue', () => {
     expect(esc).toContain('data-testid="decide-escalate"');
   });
 
-  it('a host with no queue: no "שייכו להזמנה" link and no "הסתירו"', () => {
+  it('a host with no queue: "שלמו כפי שחויב" with no "שייכו להזמנה" link, and no "הסתירו"', () => {
     const link = row({ id: '5f607182-93a4-4b5c-9d6e-7f8091021324', type: 'UNORDERED_ARRIVAL' });
-    expect(drawn(link, {}, 'owner')).toContain('data-testid="decide-link"');
-    expect(drawn(link, { host: 'screen' }, 'owner')).toBe('');
+    const desk = drawn(link, {}, 'owner');
+    expect(desk).toContain('data-testid="decide-link"');
+    expect(desk).toContain('data-testid="decide-reject"');
+    const onScreen = drawn(link, { host: 'screen' }, 'owner');
+    expect(onScreen).not.toContain('data-testid="decide-link"');
+    expect(onScreen).toContain('data-testid="decide-reject"');
+    expect(onScreen).toContain('data-desk-primary');
     const s = store();
     const { deps } = gapDeps(s, 'owner');
     const v = view(s, BASE.id);
@@ -1088,12 +1094,11 @@ describe('put: the store keeps the last row handed for each gap and takes a new 
     msg.unmount();
   });
 
-  it('key 2 on a review, a link or a held gap opens no question and tells nobody (focus moves only on onAsk)', () => {
+  it('key 2 on a review or a held gap opens no question and tells nobody (focus moves only on onAsk)', () => {
     const store = createGapStore();
     const { deps } = gapDeps(store);
     const rows = [
       row({ id: 'r-review', type: 'PRICE_LOWER', claimable: false, claimAgorot: 0 }),
-      row({ id: 'r-link', type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 }),
       row({ id: 'r-held', pageQuestion: true }),
     ];
     for (const g of rows) {
@@ -1104,6 +1109,17 @@ describe('put: the store keeps the last row handed for each gap and takes a new 
       expect(v.cb.onAsk).not.toHaveBeenCalled();
       v.unmount();
     }
+  });
+
+  it('key 2 on an invoice without an order asks why it is paid as billed', () => {
+    const store = createGapStore();
+    const { deps } = gapDeps(store);
+    const g = row({ id: 'r-link', type: 'UNORDERED_ARRIVAL', claimable: false, claimAgorot: 0 });
+    const v = view(store, g.id);
+    store.put(g);
+    gapIntentsFor(deps, v.ref, g).openReasons('key', 'queue');
+    expect(store.getState().asking?.id).toBe('r-link');
+    v.unmount();
   });
 });
 

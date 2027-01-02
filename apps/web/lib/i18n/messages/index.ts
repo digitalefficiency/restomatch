@@ -48,6 +48,7 @@ import { growth } from './growth';
 import { vat } from './vat';
 import { explain } from './explain';
 import { automations } from './automations';
+import { missingDocs } from './missingDocs';
 
 export const ALL_NAMESPACES = [
   common,
@@ -95,6 +96,7 @@ export const ALL_NAMESPACES = [
   vat,
   explain,
   automations,
+  missingDocs,
 ] as const;
 
 export { common, admin, approvals, auth, catalog, chain, components, contracts, supplierConfirm, dockPrice, emails, accounting, ingest, integrations, invoices, landing, leakProof, leaks, marketing, nav, onboarding, orders, overview, products, receiving, receivingDelivery, recovery, receiverLangs, ask, recipes, inventory, scans, settings, showcase, suppliers, team, views, leakCheck, growth, vat, explain };

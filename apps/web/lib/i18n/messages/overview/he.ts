@@ -139,6 +139,13 @@ export const he = {
     },
     // The recovery page's two follow-up queues, in its own words.
     claimsWaiting: { label: 'ממתינות לתשובת ספק מעל {days} ימים', sub: '{count, plural, one {בקשה אחת} other {# בקשות}}', verb: 'לתזכורות' },
+    supplierCheck: {
+      label: 'תשובה מהספק: {supplier}',
+      labelMany: 'תשובות מ-{count} ספקים',
+      value: '{count, plural, one {שורה אחת לבדיקה יחד} other {# שורות לבדיקה יחד}}',
+      words: '״{words}״',
+      verb: 'לתשובה',
+    },
     claimsUnsent: { label: 'בקשות זיכוי לשליחה', sub: '{count, plural, one {בקשה אחת} other {# בקשות}}', verb: 'לשליחה' },
     vat: { label: 'ללא מספר הקצאה', sub: '{count, plural, one {חשבונית אחת} other {# חשבוניות}} · {days, plural, one {נותר יום אחד} two {נותרו יומיים} other {נותרו # ימים}}', verb: 'לבקשה מהספק' },
     payRun: { label: 'ריצת תשלומים', sub: '{count, plural, one {חשבונית אחת לתשלום} other {# חשבוניות לתשלום}}', verb: 'לריצה' },

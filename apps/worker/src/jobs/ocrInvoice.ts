@@ -11,6 +11,7 @@ import {
   signedUrlForStoragePath,
   scanReceiptToStamp,
   consolidatedReceivedBrief,
+  crossChannelHold,
   isFeatureOn,
   settleDocumentPages,
   SUPPLIER_HOLD_REASONS,
@@ -597,6 +598,13 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
       if (learned.released) needsHumanReview = false;
     } catch (err) {
       console.warn(`[ocr-invoice] learned-charge pre-mark failed for invoice=${job.data.invoiceId}`, err);
+    }
+
+    // AU-10 (A15c): the same paper by WhatsApp and by e-mail waits for a person before it is matched.
+    try {
+      if (await crossChannelHold(db, job.data.restaurantId, job.data.invoiceId)) needsHumanReview = true;
+    } catch (err) {
+      console.warn(`[ocr-invoice] possible-copy check failed for invoice=${job.data.invoiceId}`, err);
     }
 
     // Fill any English the extraction didn't carry (stub / Document AI lines)

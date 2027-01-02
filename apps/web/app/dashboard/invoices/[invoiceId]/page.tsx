@@ -16,6 +16,8 @@ import { overContractBadgesForInvoice } from '../../contracts/over-contract';
 import { InvoiceCorrection } from './correction-client';
 import { dockPriceNotesForInvoice, mergeLineBadges } from './dock-price-notes';
 import { ConsolidatedPanel } from './consolidated-panel';
+import { ConsolidatedRelease } from './consolidated-release';
+import { releaseState } from './release-state';
 import { ConsolidatedSet } from './consolidated-set';
 import { SupplierQuestion } from './supplier-question';
 import { AllocationField } from './allocation-field';
@@ -69,7 +71,7 @@ export default async function InvoiceCockpitPage({
   searchParams,
 }: {
   params: Promise<{ invoiceId: string }>;
-  searchParams: Promise<{ from?: string; view?: string; month?: string }>;
+  searchParams: Promise<{ from?: string; view?: string; month?: string; edit?: string }>;
 }) {
   const [{ invoiceId }, sp] = await Promise.all([params, searchParams]);
   const detail = await loadDetail(invoiceId);
@@ -88,7 +90,7 @@ export default async function InvoiceCockpitPage({
   const features = restaurantId ? await enabledFeatures(restaurantId) : [];
   // One read of the invoice: the correction, the SKUs and the stored file's path all come from it.
   const invoiceRead = caller.receiving.getInvoice({ invoiceId });
-  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
+  const [invoice, overContract, dockPrice, tc, vatRes, proposalRes, releaseRes, scan, needsRes, queueRes, historyRes] = await Promise.all([
     invoiceRead,
     // Wave-1 line badges — {} when the flag/role is off.
     overContractBadgesForInvoice(invoiceId),
@@ -98,6 +100,7 @@ export default async function InvoiceCockpitPage({
     // in-shell error with retry, never a silent "nothing here" (approvals-45).
     finance && features.includes('vatAtRisk') ? settled(caller.owner.vatAtRisk({ period: 'all', invoiceId })) : Promise.resolve(null),
     finance && detail.consolidated ? settled(caller.consolidated.proposeSet({ invoiceId })) : Promise.resolve(null),
+    finance && detail.consolidated ? settled(caller.consolidated.releaseView({ invoiceId })) : Promise.resolve(null),
     // A file that cannot be resolved is null here; the screen then says it cannot show it (with a
     // retry), never "no file" (`detail.hasImage` stays true).
     detail.hasImage && restaurantId
@@ -115,8 +118,21 @@ export default async function InvoiceCockpitPage({
   const tv = vatRow ? await getT(vat) : null;
   // AU-09: the cross-match is read against the notes the invoice covers (every open note when no set fits).
   const noteSet = valueOf(proposalRes);
+  // Owner decision 01.01.2027: its release for payment, also when it could not be compared with any note.
+  const releaseView = valueOf(releaseRes);
+  const release =
+    releaseView && releaseState(releaseView) ? (
+      <ConsolidatedRelease
+        key="release"
+        invoiceId={invoiceId}
+        view={releaseView}
+        supplierName={(locale === 'en' && detail.supplierNameEn) || detail.supplierName}
+        totalAgorot={detail.totalInclVatAgorot ?? null}
+        compared={!!noteSet}
+      />
+    ) : null;
   // A failed read is "couldn't load" (neutral T4 + retry), never ₪0 / "nothing at risk" / "not held" (G-16).
-  const partialError = anyFailed(vatRes, proposalRes, needsRes, queueRes, historyRes);
+  const partialError = anyFailed(vatRes, proposalRes, releaseRes, needsRes, queueRes, historyRes);
   const held = valueOf(needsRes)?.rows.find((r) => r.id === invoiceId && r.reviewReasons.length > 0) ?? null;
   const fieldMounted = finance && features.includes('vatAtRisk');
 
@@ -150,12 +166,15 @@ export default async function InvoiceCockpitPage({
 
   // G-09 (round 6): a page of this invoice still waits for a decision in the inbox — held, act now (T2).
   // AU-02: a read invoice with no supplier asks whose it is (the printed ח״פ suggests one).
-  const [pageQuestion, supplierQuestion] = finance
+  // AU-10: may be a copy of another invoice. Bookkeeping answers it too, so the note says it waits for them.
+  const [pageQuestion, supplierQuestion, copyQuestion] = finance
     ? await Promise.all([
         caller.ingest.pageQuestionOf({ invoiceId }).catch(() => null),
         detail.supplierId ? null : caller.ingest.supplierSuggestionOf({ invoiceId }).catch(() => null),
+        held || detail.duplicateOf ? caller.ingest.copyQuestionOf({ invoiceId }).catch(() => null) : null,
       ])
-    : [null, null];
+    : [null, null, null];
+  const theirsToAnswer = supplierQuestion !== null || (copyQuestion !== null && copyQuestion.state !== 'copy');
 
   return (
     <div>
@@ -164,7 +183,7 @@ export default async function InvoiceCockpitPage({
         retryHref={`/dashboard/invoices/${invoiceId}${retryQuery ? `?${retryQuery}` : ''}`}
         nowIso={new Date().toISOString()}
         notes={
-          pageQuestion || supplierQuestion ? (
+          (pageQuestion || supplierQuestion) && !detail.confirmedCopy ? (
             <div key="notes" className="space-y-4">
               {supplierQuestion ? <SupplierQuestion invoiceId={invoiceId} suggestion={supplierQuestion.suggestion} /> : null}
               {pageQuestion ? (
@@ -206,7 +225,8 @@ export default async function InvoiceCockpitPage({
         // Open in edit mode while there is nothing to decide yet: still being read, or no lines
         // (a failed read that a person has already completed opens on the lines, like #222's list).
         // A month invoice that lists only its notes has none to add: it opens on the comparison.
-        startEditing={invoice.status === 'ocr_pending' || (invoice.lines.length === 0 && !noteSet?.chosen.noteSums)}
+        canFixNumber={canEdit}
+        startEditing={(sp.edit === '1' && canEdit) || invoice.status === 'ocr_pending' || (invoice.lines.length === 0 && !noteSet?.chosen.noteSums)}
         fieldMounted={fieldMounted}
         // Today's held-reasons note and VAT note, inside the payment block (their test ids kept).
         paymentNotes={
@@ -214,8 +234,8 @@ export default async function InvoiceCockpitPage({
             <div key="payment-notes" className="space-y-2.5">
               {held ? (
                 <div role="note" data-testid="invoice-held-reasons" className="rounded-control bg-surface-2 px-3 py-2.5">
-                  {/* The bookkeeper can't edit here — the owner or manager reviews it. The supplier question is the bookkeeper's too. */}
-                  <p className="text-sub font-semibold text-ink">{t(canEdit || supplierQuestion ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
+                  {/* The bookkeeper can't edit here — the owner or manager reviews it. The supplier question and "the same invoice?" are the bookkeeper's too. */}
+                  <p className="text-sub font-semibold text-ink">{t(canEdit || theirsToAnswer ? 'needsLines.heldTitle' : 'needsLines.heldTitleReadOnly')}</p>
                   <ul className="mt-2 flex flex-wrap gap-1">
                     {holdReasonKeys(held.reviewReasons).map((k) => (
                       <li key={k}>
@@ -263,7 +283,7 @@ export default async function InvoiceCockpitPage({
         }
         // A חשבונית מרכזת: its cross-match, after the gap cards and the payment block.
         consolidated={
-          noteSet ? (
+          noteSet && !detail.confirmedCopy ? (
             <ConsolidatedPanel
               key="consolidated"
               proposal={noteSet.chosen}
@@ -272,12 +292,16 @@ export default async function InvoiceCockpitPage({
               supplierName={invoice.supplierName}
               invoiceNumber={invoice.invoiceNumber}
               set={<ConsolidatedSet data={noteSet} t={tc} locale={locale} />}
+              release={release}
             />
-          ) : null
+          ) : (
+            release
+          )
         }
         editor={
           <InvoiceCorrection
-            invoice={invoice}
+            // The question above says it already, with what can be done about it.
+            invoice={copyQuestion ? { ...invoice, duplicateOf: null } : invoice}
             canEdit={canEdit}
             canRematch={canRematch}
             lineBadges={mergeLineBadges(overContract, dockPrice)}

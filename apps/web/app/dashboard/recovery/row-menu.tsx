@@ -61,7 +61,7 @@ export function RowMenu({
             setOpen(true);
           }
         }}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line bg-surface text-muted hover:text-ink md:min-h-9 md:min-w-9"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-fg-secondary hover:bg-surface-sunken hover:text-fg md:min-h-8 md:min-w-8"
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -91,7 +91,7 @@ export function RowMenu({
               close();
             }
           }}
-          className="absolute end-0 top-full z-40 mt-1 min-w-48 rounded-xl border border-line bg-surface p-1 shadow-card"
+          className="absolute end-0 top-full z-40 mt-1 min-w-48 rounded-card bg-surface p-1 shadow-e2 ring-1 ring-line-rule"
         >
           {items.map((it) => (
             <li key={it.key} role="none">
@@ -107,8 +107,8 @@ export function RowMenu({
                   it.onSelect();
                 }}
                 className={cn(
-                  'flex min-h-11 w-full items-center rounded-lg px-3 text-start text-sm hover:bg-surface-2 focus:bg-surface-2 md:min-h-9',
-                  it.danger ? 'text-danger' : 'text-ink',
+                  'flex min-h-11 w-full items-center rounded-control px-3 text-start text-body-sm hover:bg-surface-sunken focus:bg-surface-sunken md:min-h-9',
+                  it.danger ? 'text-danger' : 'text-fg',
                 )}
               >
                 {it.label}

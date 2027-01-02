@@ -103,6 +103,11 @@ async function asRole(browser: Browser, email: string, opts: Parameters<Browser[
 }
 
 async function axeSerious(page: Page) {
+  // The menu's counts fade in once they arrive; a colour halfway through a fade is not the screen's colour.
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))),
+  );
   await page.addScriptTag({ content: AXE });
   return page.evaluate(async () => {
     const w = window as unknown as { axe: { run: (d: Document, o: object) => Promise<{ violations: { id: string; impact: string; nodes: unknown[] }[] }> } };

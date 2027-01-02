@@ -27,8 +27,14 @@ export interface WhoDecidesData {
   /** The engine's answer for each kind the matching engine blocks at any amount, under its threshold (₪0) and at it:
    *  the role, and the rule that gave it. */
   anyAmount: { id: AnyAmountRuleId; small: WhoDecidesRole; large: WhoDecidesRole; smallRule: string; largeRule: string }[];
+  /** Consolidated invoices are compared and released here (the feature `consolidatedMatch`). */
+  consolidated: boolean;
+  /** Whether management may release an invoice with no order too: under the threshold of its rule, and at it. */
+  noOrder: { small: boolean; large: boolean };
   /** The restaurant's numbers: amounts in shekels, percents as fractions (settings.effective). */
   values: {
+    /** approvalThresholds.largeInvoiceWithoutPo: from it up an invoice with no order is the owner's alone. */
+    largeInvoiceWithoutPo: number;
     /** approvalThresholds.cumulativeLargeAmount / cumulativeLargePct: above them, the owner. */
     largeAmount: number;
     largePct: number;
@@ -42,9 +48,11 @@ export interface WhoDecidesData {
 
 /**
  * The rows the owner approved (KNOWN-ISSUES, "The card 'מי מחליט על מה' is fixed text"; the owner, 31.12.2026), in the
- * engine's order. Two decisions of 31.12:
- * - An invoice with no order and an item that was not ordered are listed **with no amount**: "חשבונית בלי הזמנה, בכל
- *   סכום" and "פריט שלא הוזמן, בכל סכום". The matching engine blocks both kinds at any amount
+ * engine's order. The owner, 01.01.2027: an invoice with no order is two rows, by the amount from which it is the
+ * owner's alone (under it management may release it as well), and a consolidated invoice, which no rule of the engine
+ * routes, is released by either at any amount. Two decisions of 31.12:
+ * - An item that was not ordered is listed **with no amount**: "פריט שלא הוזמן, בכל סכום", and so was an invoice with
+ *   no order until 01.01. The matching engine blocks both kinds at any amount
  *   (`packages/matching/src/engine.ts`: UNORDERED_ARRIVAL, UNORDERED_ITEM), so under the ₪5,000 / ₪100 of their rules
  *   `severity-block` sends them to the owner as well; the amount changes only the reason shown (the settings screen's
  *   `settings:thresholds.approvals.noPo` / `.unordered` hints). A row that said "מ־₪5,000" would tell the reader that a smaller one
@@ -65,7 +73,8 @@ export const CARD_RULES = [
 export type CardRuleId = (typeof CARD_RULES)[number];
 
 export interface WhoDecidesRow {
-  id: CardRuleId;
+  /** The engine's rule, or one of the two rows that are the product's own (owner 01.01.2027). */
+  id: CardRuleId | 'no-order-small' | 'consolidated';
   /** "מה נמצא". */
   found: string;
   /** "אצל מי": the role (INV-00's word), or "נסגר לבד". */
@@ -87,7 +96,7 @@ export function whoDecidesRows(d: WhoDecidesData, t: T, locale: Locale): WhoDeci
       case 'duplicate-invoice':
         return t('whoDecides.rows.duplicate');
       case 'large-invoice-without-po':
-        return t('whoDecides.rows.noOrder');
+        return t('whoDecides.rows.noOrderAny');
       case 'unordered-item-significant':
         return t('whoDecides.rows.unordered');
       case 'severity-block':
@@ -114,6 +123,7 @@ export function whoDecidesRows(d: WhoDecidesData, t: T, locale: Locale): WhoDeci
     }
   };
   const whoOf = (role: WhoDecidesRole) => (role ? roleWord(role, 'bare', locale) : t('whoDecides.auto'));
+  const either = t('whoDecides.either', { owner: whoOf('owner'), manager: whoOf('manager') });
   const rows: WhoDecidesRow[] = [];
   for (const r of d.order) {
     if (!isCardRule(r.id) || rows.some((x) => x.id === r.id)) continue;
@@ -121,6 +131,14 @@ export function whoDecidesRows(d: WhoDecidesData, t: T, locale: Locale): WhoDeci
       // "בכל סכום": the engine's answer under the threshold and at it, only while they agree.
       const any = d.anyAmount.find((x) => x.id === r.id);
       if (!any || any.small !== any.large) continue;
+      if (r.id === 'large-invoice-without-po') {
+        const limit = { amount: ils(v.largeInvoiceWithoutPo, locale) };
+        const split = d.noOrder.small && !d.noOrder.large;
+        rows.push({ id: r.id, found: split ? t('whoDecides.rows.noOrder', limit) : found(r.id), who: d.noOrder.large ? either : whoOf(any.large) });
+        if (split) rows.push({ id: 'no-order-small', found: t('whoDecides.rows.noOrderSmall', limit), who: either });
+        if (d.consolidated) rows.push({ id: 'consolidated', found: t('whoDecides.rows.consolidated'), who: either });
+        continue;
+      }
       rows.push({ id: r.id, found: found(r.id), who: whoOf(any.small) });
       continue;
     }

@@ -1,6 +1,6 @@
 import { testDbUrl } from '@restomatch/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createDb } from '@restomatch/db';
+import { createDb, eq, subscriptions } from '@restomatch/db';
 import { appRouter } from '../index';
 import { getEntitlements, getQuota, meterOcrScan, QuotaExceededError } from '../entitlements';
 import type { AppContext, Session } from '../context';
@@ -11,8 +11,9 @@ import { attachSubscription, resetDb, seedPlans, seedTenant, type Tenant } from 
  *
  * A paid-tier gate that can be bypassed leaks revenue the way a tenant gate
  * leaks data. This proves the gates hold across every path: the tRPC feature
- * gate, the authoritative worker quota (including concurrent races), expired
- * trials, past_due, and admin overrides.
+ * gate, the authoritative worker quota (including concurrent races) and admin
+ * overrides. What an ended trial, a failed charge or a canceled plan keeps and
+ * loses is the table in access-rules.test.ts.
  */
 
 const TEST_DB_URL =
@@ -92,24 +93,19 @@ describe('feature gate via tRPC (accounting_export, advanced_analytics)', () => 
     await expect(c.owner.leaks()).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('expired trial revokes all features', async () => {
-    await attachSubscription(db, T.restaurantId, {
+  it('an ended trial or a failed charge keeps what the plan had, and adds nothing', async () => {
+    const account = await attachSubscription(db, T.restaurantId, {
       planKey: 'pro',
       status: 'trialing',
       trialEndsAt: new Date('2020-01-01T00:00:00Z'),
     });
     const c = caller(T);
-    await expect(
-      c.exports.invoicesCsv({ from: '2026-06-01', to: '2026-06-30' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('past_due revokes all features', async () => {
-    await attachSubscription(db, T.restaurantId, { planKey: 'pro', status: 'past_due' });
-    const c = caller(T);
-    await expect(
-      c.exports.invoicesCsv({ from: '2026-06-01', to: '2026-06-30' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const range = { from: '2026-06-01', to: '2026-06-30' };
+    await expect(c.exports.invoicesCsv(range)).resolves.toBeDefined();
+    await db.update(subscriptions).set({ status: 'past_due', trialEndsAt: null }).where(eq(subscriptions.billingAccountId, account));
+    await expect(c.exports.invoicesCsv(range)).resolves.toBeDefined();
+    await attachSubscription(db, T.restaurantId, { planKey: 'basic', status: 'past_due' });
+    await expect(c.exports.invoicesCsv(range)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

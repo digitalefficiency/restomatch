@@ -72,7 +72,7 @@ test('letters: preview → wa.me href → undo leaves claimed → confirm gives 
   const root = await page.getByTestId('supplier-letter').filter({ has: page.getByTestId('letter-mark-sent') }).first().getAttribute('data-print-root');
   const letter = page.locator(`[data-print-root="${root}"]`);
   const wa = await letter.getByTestId('letter-whatsapp').getAttribute('href');
-  expect(wa).toMatch(/^https:\/\/wa\.me\/\?text=/);
+  expect(wa).toMatch(/^https:\/\/wa\.me\/972\d{8,9}\?text=/);
   const calls: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('recovery.sendLetter') || r.url().includes('recovery.transition')) calls.push(r.url());
@@ -81,14 +81,19 @@ test('letters: preview → wa.me href → undo leaves claimed → confirm gives 
   await page.getByTestId('undo-button').first().click();
   await page.waitForTimeout(11_000);
   expect(calls).toHaveLength(0);
+  const recorded = page.waitForResponse((r) => r.url().includes('recovery.sendLetter'), { timeout: 30_000 });
   await letter.getByTestId('letter-mark-sent').click();
-  await page.waitForTimeout(10_500);
-  await expect.poll(() => calls.filter((u) => u.includes('recovery.sendLetter')).length).toBe(1);
+  // Undone only once it is recorded: an undo that ran first left the letter sent, and its ten-minute way back was
+  // then counted in the copy budget of the credits screen (W2-16).
+  expect((await recorded).ok()).toBe(true);
+  expect(calls.filter((u) => u.includes('recovery.sendLetter'))).toHaveLength(1);
   await restoreSent();
 });
 
 test('credit form: empty, nothing pre-selected, no VAT default; ₪118.00 incl. on a ₪100.00 claim shows ✓', async ({ page }) => {
   await page.goto('/dashboard/recovery');
+  // DS3-09: one row per supplier; the credit button is under the supplier's lines.
+  await page.locator('[data-supplier-toggle]').first().click();
   // Owner 7.11 wording: "רשמו חשבונית זיכוי שהגיעה" (the supplier's document), per supplier.
   const open = page.getByRole('button', { name: /^רשמו (חשבונית|תעודת) זיכוי/ }).first();
   await open.click();

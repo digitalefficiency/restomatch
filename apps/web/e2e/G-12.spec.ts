@@ -44,6 +44,11 @@ async function setLocale(page: Page, locale: 'he' | 'en') {
 }
 
 async function axeSerious(page: Page): Promise<string[]> {
+  // The menu's counts fade in once they arrive; a colour halfway through a fade is not the screen's colour.
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))),
+  );
   await page.addScriptTag({ content: AXE_SOURCE });
   return page.evaluate(async () => {
     const w = window as unknown as {

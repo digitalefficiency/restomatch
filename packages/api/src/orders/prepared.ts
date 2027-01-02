@@ -1,4 +1,5 @@
 import type { ExpectedPriceSource } from './expectedPrice';
+import { ordersAutopilotHe } from './messages';
 
 /**
  * W3-09 / AU-11 a · Prepared order draft: the pure core.
@@ -17,6 +18,8 @@ import type { ExpectedPriceSource } from './expectedPrice';
 
 export const PREPARED_MAX_LINES = 40;
 export const PREPARED_MIN_GUIDE_ROWS = 2;
+/** The newest order must have left from the app at most this long ago. */
+export const PREPARED_SENT_HERE_WITHIN_DAYS = 30;
 export const PREPARED_NOTE = 'טיוטה מוכנה לפי מדריך ההזמנה';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -38,9 +41,28 @@ export function isBackorderSourceRef(ref: string | null | undefined): boolean {
   return !!ref && ref.startsWith('au:A16b:');
 }
 
+/** An order read out of a message (`captureSourceRef`): its note is the whole message, kept for the restaurant. */
+export function isCaptureSourceRef(ref: string | null | undefined): boolean {
+  return !!ref && ref.startsWith('capture:');
+}
+
 /** A draft the autopilot prepared (prepared or backorder), adoptable by the first orderer. */
 export function isAutopilotSourceRef(ref: string | null | undefined): boolean {
   return isPreparedSourceRef(ref) || isBackorderSourceRef(ref);
+}
+
+/**
+ * The note the SUPPLIER may read. An autopilot draft's note is internal ("check the supplier did
+ * not bill…"), and nothing in the app edits an order's note after it is created, so every word of
+ * it is the system's: a backorder gives only its first line ("השלמה להזמנה #…"), a prepared draft
+ * nothing. An order read out of a message keeps that whole message as its note, and the lines of the
+ * order already say it: nothing prints. Any other order's note was typed by a person and prints as it is.
+ */
+export function supplierNoteOf(po: { sourceRef: string | null; notes: string | null }): string | null {
+  if (isCaptureSourceRef(po.sourceRef)) return null;
+  if (!isAutopilotSourceRef(po.sourceRef)) return po.notes;
+  const first = po.notes?.split('\n')[0]?.trim() ?? '';
+  return isBackorderSourceRef(po.sourceRef) && first.startsWith(ordersAutopilotHe.backorderNotes('')) ? first : null;
 }
 
 /** SQL LIKE patterns for the two autopilot refs (never the W1-11 capture refs). */
@@ -79,15 +101,24 @@ export interface PreparedContext {
   hasPoToday: boolean;
   /** An open draft owned by a person (created_by NOT NULL). */
   hasOpenHumanDraft: boolean;
+  /**
+   * When the supplier's newest placed order left from the app: sent by it, or marked there as sent
+   * by hand. Null when that order came from another system, was only recorded, or there is none.
+   */
+  lastOrderSentHereAt: Date | null;
+  now: Date;
 }
 
-export type PreparedSkip = 'inactive' | 'po_today' | 'human_draft' | 'thin_guide';
+export type PreparedSkip = 'inactive' | 'po_today' | 'human_draft' | 'thin_guide' | 'not_ordered_here';
 
 export function preparedSkipReason(ctx: PreparedContext, rows: readonly GuideRow[]): PreparedSkip | null {
   if (!ctx.supplierActive) return 'inactive';
   if (ctx.hasPoToday) return 'po_today';
   if (ctx.hasOpenHumanDraft) return 'human_draft';
   if (usable(rows).length < PREPARED_MIN_GUIDE_ROWS) return 'thin_guide';
+  // A restaurant that orders in another system would order twice from our draft.
+  const sentAt = ctx.lastOrderSentHereAt?.getTime();
+  if (sentAt === undefined || ctx.now.getTime() - sentAt > PREPARED_SENT_HERE_WITHIN_DAYS * 86_400_000) return 'not_ordered_here';
   return null;
 }
 

@@ -79,6 +79,11 @@ async function shekelIsLeftOfDigits(el: Locator): Promise<boolean> {
 }
 
 async function seriousAxe(page: Page): Promise<string[]> {
+  // The menu's counts fade in once they arrive; a colour halfway through a fade is not the screen's colour.
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))),
+  );
   await page.addScriptTag({ content: AXE_SOURCE });
   return page.evaluate(async (tags) => {
     const w = window as unknown as {
@@ -213,8 +218,21 @@ test('exports: the summary says what the file will contain; one primary, no gold
   if (await firstMoney.count()) {
     expect(await shekelIsLeftOfDigits(firstMoney)).toBe(true);
   }
-  // The honest subtitle, read from the catalog so copy edits don't break the spec.
-  await expect(page.getByText(accountingHe.subtitle)).toBeVisible();
+  // The panel itself says what goes in and in which file types (the words come from the catalog, so copy
+  // edits don't break the spec): one line per status with its count, and both files to choose from.
+  const byStatus = summary.locator('[data-status]');
+  await expect(byStatus.first()).toBeVisible();
+  for (const line of await byStatus.all()) {
+    const status = (await line.getAttribute('data-status')) as keyof typeof accountingHe.status;
+    await expect(line).toContainText(accountingHe.status[status]);
+    await expect(line).toContainText(/\d/);
+  }
+  await expect(summary.locator('[data-status="disputed"]')).toContainText(accountingHe.status.disputed);
+  const types = page.getByRole('radiogroup', { name: accountingHe.type.label });
+  for (const file of [accountingHe.csv, accountingHe.uniform]) {
+    await types.getByText(file.title).first().click();
+    await expect(types.getByText(file.body)).toBeVisible();
+  }
   await expect(page.locator("button.bg-gold-bold")).toHaveCount(0);
   await shot(page, 'exports-he-1440');
   expect(await seriousAxe(page)).toEqual([]);

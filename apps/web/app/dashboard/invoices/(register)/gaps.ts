@@ -66,11 +66,12 @@ export function hasOpenGapWithoutAmount({ holding }: Pick<RegisterRow, 'holding'
 }
 
 /**
- * A gap that the approvals desk can only link and not decide: an invoice that waits to be linked, or a
- * held copy whose own gap is that it has no order. No "להחלטה" leads to it.
+ * A gap that "להחלטה" does not lead to: on an invoice that is being read or waits for its count, or on a
+ * held copy whose own gap is that it has no order (is it a copy? comes first). An invoice that waits for its
+ * order is decided: linked to one, or paid as billed.
  */
 export function onlyToLink(row: Pick<RegisterRow, 'place' | 'state' | 'holding'>): boolean {
-  if (row.place === 'wait') return true;
+  if (row.place === 'wait') return row.state !== 'awaiting_link';
   const { holding } = row;
   return (
     row.state === 'held_duplicate' &&
@@ -135,6 +136,7 @@ export interface ListTotals {
 export function listTotals(rows: readonly RegisterRow[]): ListTotals {
   const totals: ListTotals = { count: rows.length, totalAgorot: null, gap: { ...NONE }, open: { ...NONE }, decided: false };
   for (const row of rows) {
+    if (row.confirmedCopy) continue; // AU-10: its ₪ is the other invoice's, as in the server's sums
     const known = knownTotal(row);
     if (known != null) totals.totalAgorot = (totals.totalAgorot ?? 0) + known;
     const gap = gapParts(row);

@@ -84,6 +84,7 @@ const BASE: QueueItem = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'owner',
+  shared: false,
   since: new Date('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };
@@ -354,6 +355,7 @@ describe('a batch over the rows still open restores exactly what it marked (batc
     others: { count: 0, amountIls: 0, byRole: [] },
     // INV-00's summary facts (#397): every open row by the role that decides it, the open invoices, the zone.
     byRouting: [],
+    supplierChecks: null,
     invoices: { count: 0, totalInclVatAgorot: 0 },
     timeZone: 'Asia/Jerusalem',
   };

@@ -24,6 +24,7 @@ export function PaymentBlock({
   detail: d,
   payBy,
   fieldMounted,
+  releases = false,
   notes,
   field,
   showMoney,
@@ -32,10 +33,12 @@ export function PaymentBlock({
   detail: Pick<
     InvoiceDetail,
     'payment' | 'allocation' | 'reconciliation' | 'queueOpenCount' | 'consolidated' | 'totalExclVatAgorot' | 'vatAgorot' | 'totalInclVatAgorot'
-  >;
+  > & { confirmedCopy?: boolean };
   payBy: HeaderFacts['payBy'];
   /** The allocation field is mounted in `field` (the feature `vatAtRisk`, a finance role): it says the number and its state. */
   fieldMounted: boolean;
+  /** Consolidated invoices are released for payment here (the feature `consolidatedMatch`). */
+  releases?: boolean;
   /** Today's held-reasons note and VAT note, built on the server (their test ids kept). */
   notes: React.ReactNode;
   /** The named wrapper with the allocation field's one mount. */
@@ -44,7 +47,7 @@ export function PaymentBlock({
   locale: Locale;
 }) {
   const t = useT(invoices);
-  const words = paymentWords(d, { fieldMounted, locale });
+  const words = paymentWords(d, { fieldMounted, locale, releases });
   const sums: Array<{ key: string; label: string; value: React.ReactNode; total?: boolean }> = [];
   if (payBy) {
     // The date alone: its remainder ("נותרו N ימים") is the header's, said once.
@@ -64,6 +67,9 @@ export function PaymentBlock({
     if (d.totalInclVatAgorot != null)
       sums.push({ key: 'incl', label: basisText('incl', locale), value: <Money agorot={d.totalInclVatAgorot} context="line" />, total: true });
   }
+
+  // AU-10: a copy is never paid: its page has nothing to say about a payment.
+  if (d.confirmedCopy) return null;
 
   return (
     <section aria-labelledby="invoice-payment-title" data-testid="invoice-payment" className="space-y-2.5 rounded-card border border-line-rule bg-surface px-4 py-3.5">

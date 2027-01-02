@@ -6,9 +6,9 @@
  * supplier's unsent draft when there is one, else the new-order wizard. No ₪.
  * Deduped once per (recipient, supplier, IL day): `au:A5:<rid>:<userId>:<sid>:<day>`.
  *
- * W3-09 / AU-11 (option `preparedOrderDraft`, default off): for a supplier due
+ * W3-09 / AU-11 (option `preparedOrderDraft`, default on): for a supplier due
  * today, a draft is PREPARED from the order guide and the A5 line is replaced by
- * "טיוטה מוכנה ל<ספק> · N פריטים" (one message per supplier per person per order
+ * "טיוטת הזמנה מוכנה ל<ספק> · N פריטים" (one message per supplier per person per order
  * day via notify(), `au:A16:<day>:<rid>:<sid>:<userId>:email`). A supplier whose
  * cut-off is before 09:30 gets TOMORROW's draft today, when tomorrow is one of its
  * order days, as an extra message. Nothing is sent to a supplier; the draft waits

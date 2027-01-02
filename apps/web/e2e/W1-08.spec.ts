@@ -118,8 +118,8 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
     totals.push(total);
     await expect(letter.getByTestId('letter-from')).toHaveText(new RegExp(`${DEMO_RESTAURANT_NAME}$`));
     await expect(letter.getByTestId('letter-signature')).toContainText(DEMO_RESTAURANT_NAME);
-    await expect(letter.getByTestId('letter-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
-    await expect(letter.getByTestId('letter-mail')).toHaveAttribute('href', /^mailto:/);
+    await expect(letter.getByTestId('letter-whatsapp')).toHaveAttribute('href', /^https:\/\/wa\.me\/972\d{8,9}\?text=/);
+    await expect(letter.getByTestId('letter-mail')).toHaveAttribute('href', /^mailto:[^?]+\?subject=/);
   }
   expect(agora(Number(await page.getByTestId('claims-summary').getAttribute('data-amount')))).toBe(sumAgora(totals));
   // Lines show their ₪ basis (expected vs charged).
@@ -131,7 +131,7 @@ test('claims: one letter per supplier, sums to the agora, signed by the active r
   await expect(page.locator('main')).not.toContainText('תביע');
   // A late sent letter offers a DRAFT reminder to the supplier — a wa.me link the user sends, nothing auto-sends.
   const reminder = page.getByTestId('sent-reminder').first();
-  if (await reminder.count()) await expect(reminder).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
+  if (await reminder.count()) await expect(reminder).toHaveAttribute('href', /^https:\/\/wa\.me\/972\d{8,9}\?text=/);
 });
 
 test('claims: "mark as sent" waits 10 s with undo, then moves the claims in one call', async ({ page }) => {
@@ -213,8 +213,10 @@ test('recovery: "the money came back" names the ₪ credited (never ₪0) and, o
       returning id, amount_agorot, credited_agorot`;
     const credited = Number(c!.credited_agorot) / 100;
     const letGo = (Number(c!.amount_agorot) - Number(c!.credited_agorot)) / 100;
-    // W2-10 (owner I5): credited requests sit under "מעקב", the default view.
-    await page.goto('/dashboard/recovery');
+    // DS3-09: credited requests sit under "אושרו".
+    await page.goto('/dashboard/recovery?tab=approved');
+    // One row per supplier; its requests open under it.
+    await page.locator('[data-supplier-toggle]').first().click();
     const row = page.locator('[data-testid="claim-row"][data-status="credited"]').first();
     await row.getByRole('button', { name: /אשרו שהכסף חזר/ }).click();
     const dialog = page.getByRole('alertdialog');
@@ -306,6 +308,7 @@ test('recovery: the funnel adds up; no select writes money; a write-off needs a 
   const claimed = Number((await page.getByTestId('stage-claimed').innerText()).replace(/[^\d]/g, ''));
   expect(parts.reduce((a, b) => a + b, 0)).toBe(claimed);
   await page.goto('/dashboard/recovery');
+  await page.locator('[data-supplier-toggle]').first().click();
   await expect(page.getByTestId('recovery-claims').locator('select')).toHaveCount(0);
 
   const row = page.getByTestId('claim-row').filter({ has: page.getByRole('button', { name: /פעולות נוספות/ }) }).first();

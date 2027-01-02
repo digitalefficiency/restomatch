@@ -4,7 +4,8 @@ import type { Sql } from 'postgres';
  * W2-16's own measured state (copy budget). The budget counts chrome, and some chrome only shows
  * when certain data exists: "N מוצרים מחכים לשאלה", a pay-run due bucket, "N בלי תאריך לא ייכללו",
  * the leaks cap note, "ממתין לאחרים", the VAT / duplicate lines under the approvals tiles, the
- * hero's "ממתינות לשיוך" lines, the receiving board's summary and next truck. Whether the seed or
+ * hero's "ממתינות לשיוך" lines, the credits desk's "בלי תשובה", credit lines and mixed VAT bases, the
+ * receiving board's summary and next truck. Whether the seed or
  * an earlier spec happens to leave such rows behind — and which pay-run week or receiving day the
  * seed's dates fall in today — must not move the count. So W2-16 makes every one of these sections
  * PRESENT with its own rows, dated relative to the database clock (Israel calendar) when beforeAll
@@ -34,7 +35,7 @@ type Finding = {
   /** SQL timestamptz expression (default now()). */
   createdAt?: string;
   /** Default 'open' (waiting for a decision). */
-  status?: 'open' | 'rejected';
+  status?: 'open' | 'rejected' | 'accepted';
 };
 
 export async function clearCopyState(sql: Sql, restaurantId: string): Promise<void> {
@@ -146,6 +147,23 @@ export async function seedCopyState(sql: Sql, restaurantId: string): Promise<voi
     at: `((date_trunc('month', ${IL_TODAY}) - interval '1 month')::date::timestamp + interval '12 hours') at time zone 'Asia/Jerusalem'`,
   });
   await matchRun(twin, [{ type: 'PRICE_HIGHER', delta: 5, expected: 10, actual: 10.5, role: 'manager', status: 'rejected' }]);
+
+  // Credits desk: two requests sent ten days ago with no answer → "N בלי תשובה 7+ ימים" and its link; one is
+  // before VAT and one (a duplicate copy) with VAT → the head's "לפי בסיס המע״מ של כל בקשה"; a credit line in a
+  // newer invoice of the same supplier → the title over the credit lines. Both invoices are paid, so they are in
+  // no queue and no pay run.
+  const tenDaysAgo = `now() - interval '10 days'`;
+  const asked = await invoice({ key: 'ASK', status: 'paid', at: tenDaysAgo, due: null, excl: 60, vat: 10.8 });
+  await matchRun(asked, [
+    { type: 'PRICE_HIGHER', delta: 5, expected: 10, actual: 15, role: 'manager', status: 'accepted', createdAt: tenDaysAgo },
+    { type: 'DUPLICATE_INVOICE', delta: 5, expected: 0, actual: 5, role: 'manager', status: 'accepted', createdAt: tenDaysAgo },
+  ]);
+  await sql`insert into recovery_claims (restaurant_id, discrepancy_id, invoice_id, supplier_id, status, amount_agorot, claimed_at, letter_sent_at)
+            select ${rid}, d.id, ${asked}, ${sup.id}, 'letter_sent', 500, now() - interval '10 days', now() - interval '10 days'
+            from discrepancies d join match_runs mr on mr.id = d.match_run_id where mr.invoice_id = ${asked}`;
+  const credit = await invoice({ key: 'CRD', status: 'paid', at: INVOICE_AT, due: null, excl: 25, vat: 4.5 });
+  await sql`insert into invoice_lines (invoice_id, product_id, raw_description, qty_billed, unit, unit_price_billed, line_total, ocr_confidence_line)
+            values (${credit}, null, ${'W2-16 · זיכוי'}, -1, 'יח׳', 5, -5, 0.97)`;
 
   // Receiving: a truck due today with its receipt open → the board's summary line and "המשאית הבאה"
   // on any day (the seed's trucks are dated by its own seed day); its scan waits for the count →

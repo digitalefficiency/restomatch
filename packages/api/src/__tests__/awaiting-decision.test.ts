@@ -178,10 +178,10 @@ describe('awaitingDecision — 120 findings', () => {
     expect(a.ils).toEqual({ excl: 527.5, incl: 1170, vat: 34, mixedBasis: true });
     expect(a.pendingLink).toEqual({ count: 1, inclVatIls: 3000 });
     expect(a.byRole).toEqual([
-      { role: 'owner', count: 64, ils: { excl: 450, incl: 0, vat: 34, mixedBasis: true } },
-      { role: 'manager', count: 50, ils: { excl: 67.5, incl: 0, vat: 0, mixedBasis: false } },
-      { role: 'bookkeeper', count: 1, ils: { excl: 0, incl: 1170, vat: 0, mixedBasis: false } },
-      { role: 'unrouted', count: 5, ils: { excl: 10, incl: 0, vat: 0, mixedBasis: false } },
+      { role: 'owner', count: 64, actCount: 64, ils: { excl: 450, incl: 0, vat: 34, mixedBasis: true } },
+      { role: 'manager', count: 50, actCount: 50, ils: { excl: 67.5, incl: 0, vat: 0, mixedBasis: false } },
+      { role: 'bookkeeper', count: 1, actCount: 1, ils: { excl: 0, incl: 1170, vat: 0, mixedBasis: false } },
+      { role: 'unrouted', count: 5, actCount: 5, ils: { excl: 10, incl: 0, vat: 0, mixedBasis: false } },
     ]);
     expect(a.oldestAt).toBeInstanceOf(Date);
   });
@@ -264,6 +264,7 @@ describe('awaitingDecision — 120 findings', () => {
     expect(bkAll.byRole.find((e) => e.role === 'owner')).toEqual({
       role: 'owner',
       count: 64,
+      actCount: 0,
       ils: { excl: 450, incl: 0, vat: 34, mixedBasis: true },
     });
 
@@ -372,8 +373,8 @@ describe('awaitingDecision — parity with approvals.queueSummary on the demo se
     expect(bk).toMatchObject({ count: 4, ils: { excl: 296 } });
     // Routed as stored: 2 wait on the owner, 2 on the manager (the owner may act on both).
     expect(bk.byRole).toEqual([
-      { role: 'owner', count: 2, ils: { excl: 143.5, incl: 0, vat: 0, mixedBasis: false } },
-      { role: 'manager', count: 2, ils: { excl: 152.5, incl: 0, vat: 0, mixedBasis: false } },
+      { role: 'owner', count: 2, actCount: 0, ils: { excl: 143.5, incl: 0, vat: 0, mixedBasis: false } },
+      { role: 'manager', count: 2, actCount: 0, ils: { excl: 152.5, incl: 0, vat: 0, mixedBasis: false } },
     ]);
     console.info(
       `[G-12 demo] owner mine ${owner.count} · ₪${owner.ils!.excl}; bookkeeper all byRole ${JSON.stringify(bk.byRole)}`,

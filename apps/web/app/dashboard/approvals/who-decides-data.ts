@@ -7,7 +7,7 @@
  * `settings.effective`. The card describes the engine and follows it; it changes nothing in it.
  */
 import type { inferRouterOutputs } from '@trpc/server';
-import { buildRules, evaluateApproval, type ApprovalContext, type AppRouter } from '@restomatch/api';
+import { buildRules, canDecideGap, evaluateApproval, type ApprovalContext, type AppRouter } from '@restomatch/api';
 import type { AnyAmountRuleId, WhoDecidesData, WhoDecidesRole } from './who-decides';
 
 type Effective = inferRouterOutputs<AppRouter>['settings']['effective'];
@@ -31,8 +31,8 @@ const unorderedItem = (amount: number): ApprovalContext => ({
   matchRun: { totalDiscrepancyAmount: amount, totalInvoiceAmount: Math.max(1000, amount * 10), poExists: true },
 });
 
-/** The card's data from the restaurant's effective settings. */
-export function whoDecidesData(e: Effective): WhoDecidesData {
+/** The card's data from the restaurant's effective settings; `consolidated`: its consolidated invoices can be released. */
+export function whoDecidesData(e: Effective, consolidated: boolean): WhoDecidesData {
   const a = e.approvalThresholds;
   const rules = buildRules({
     largeInvoiceWithoutPo: a.largeInvoiceWithoutPo.value,
@@ -60,10 +60,17 @@ export function whoDecidesData(e: Effective): WhoDecidesData {
     both('large-invoice-without-po', noOrder(0), noOrder(Math.max(1, a.largeInvoiceWithoutPo.value))),
     both('unordered-item-significant', unorderedItem(0), unorderedItem(a.unorderedItemSignificant.value + 1)),
   ];
+  // Who may release an invoice with no order under the owner's limit and at it: the server's own answer (`canDecideGap`).
+  const [arrival] = anyAmount;
+  const managerMay = (role: WhoDecidesRole, ruleId: string) =>
+    canDecideGap('manager', { type: 'UNORDERED_ARRIVAL', status: 'open', requiredRole: role, ruleId });
   return {
     order,
     anyAmount,
+    consolidated,
+    noOrder: { small: managerMay(arrival!.small, arrival!.smallRule), large: managerMay(arrival!.large, arrival!.largeRule) },
     values: {
+      largeInvoiceWithoutPo: a.largeInvoiceWithoutPo.value,
       largeAmount: a.cumulativeLargeAmount.value,
       largePct: a.cumulativeLargePct.value,
       mediumAmount: a.cumulativeMediumAmountMin.value,

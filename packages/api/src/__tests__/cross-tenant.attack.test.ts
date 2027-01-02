@@ -130,6 +130,7 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   'approvals.reopen': 'attack',
   'exports.invoicesCsv': 'isolation',
   'exports.uniform1000': 'isolation',
+  'exports.contents': 'isolation — ds3-09.attack.test.ts (DS3-09): A’s contents never name B’s invoice or supplier; manager/receiver/chef FORBIDDEN',
   'onboarding.myMemberships': 'isolation',
   'onboarding.signupStatus':
     'userScopedProcedure read of the CALLER\'s own users row only (keyed to ctx.session.userId, no client input) — returns one boolean (may this caller create a restaurant), no tenant data.',
@@ -144,6 +145,12 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
     'isolation — consolidated.attack.test.ts: RLS app role; A sees only its own uncovered notes of that supplier (not B, not another supplier, not a note covered by another invoice); foreign/unknown invoiceId rejected; finance roles only (receiver + chef FORBIDDEN); only a consolidated invoice gets one; read-only',
   'consolidated.coverage':
     "isolation — consolidated.attack.test.ts: RLS app role; B's receipts never listed, B's supplierId from A's session → []; chef FORBIDDEN; flag off → []",
+  'consolidated.releaseView':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId → NOT_FOUND; receiver + chef FORBIDDEN; the bookkeeper reads it with canRelease false",
+  'consolidated.release':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId rejected and nothing written; owner + manager only (bookkeeper, receiver, chef FORBIDDEN)",
+  'consolidated.undoRelease':
+    "isolation — consolidated-release.attack.test.ts: RLS app role; another restaurant's invoiceId rejected and its release stands; owner + manager only (bookkeeper, receiver, chef FORBIDDEN)",
   'chain.overview':
     'isolation — chain.attack.test.ts: per-branch withRestaurant (RLS) sums; totals = A + A2 only, B/M/X excluded; forged session restaurantId → FORBIDDEN',
   'chain.alerts':
@@ -350,6 +357,7 @@ const BASE_COVERAGE: Record<string, 'attack' | 'isolation' | string> = {
   'recovery.summary': 'isolation',
   'recovery.list': 'isolation',
   'recovery.history': 'attack',
+  'recovery.supplierAnswers': 'isolation — ds3-09.attack.test.ts (DS3-09): a foreign supplierId returns no answer; receiver/chef FORBIDDEN',
   'recovery.transition': 'attack',
   'recovery.recordCreditNote': 'attack',
   'recovery.creditLineSuggestions': 'isolation',

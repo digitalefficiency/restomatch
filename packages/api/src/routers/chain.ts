@@ -210,8 +210,9 @@ function gateOf(
   const branchLimit = ent.limits.restaurants;
   return {
     entitlements: ent,
+    // Looking stays open when the plan ends; adding a branch (below) does not.
     chainEnabled:
-      (ent.active && ent.planKey === 'chain') || branchCount > 1 || featureEnabled(settings, 'chain'),
+      ent.planKey === 'chain' || branchCount > 1 || featureEnabled(settings, 'chain'),
     priceDisparity: featureEnabled(settings, 'priceDisparity'),
     chainAlerts: featureEnabled(settings, 'chainAlerts'),
     branchLimit,

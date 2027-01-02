@@ -197,16 +197,15 @@ async function prodFlagOff(browser: Browser, rid: string) {
     const context = await browser.newContext();
     const page = await login(context, 'owner', 'he');
     await page.goto(`${BASE}/dashboard`, { waitUntil: 'networkidle' });
-    check((await page.locator('a[href="/dashboard/inbox"]').count()) === 0, 'flag off: inbox nav hidden');
-    // notFound() after the dashboard layout started streaming keeps HTTP 200
-    // (Next.js) but renders the 404 UI with noindex — assert what the user sees.
+    // AU-10: with both channels off the inbox stays, for uploading an invoice; no documents, no addresses.
+    check((await page.locator('a[href="/dashboard/inbox"]').count()) > 0, 'flag off: inbox nav stays');
     const res = await page.goto(`${BASE}/dashboard/inbox`, { waitUntil: 'networkidle' });
-    const notFoundUi =
+    const uploadOnly =
       (await page.getByTestId('ingest-messages').count()) === 0 &&
       (await page.getByTestId('ingest-channels').count()) === 0 &&
-      (await page.getByText('404', { exact: true }).count()) > 0;
-    check(notFoundUi && (res?.status() ?? 500) < 500, `flag off: /dashboard/inbox renders the 404 page (HTTP ${res?.status()}), no inbox data`);
-    // The leak pages' "no data yet" CTA (a fresh pilot restaurant, ingest flags off) must not lead to the inbox 404.
+      (await page.getByTestId('intake-upload-button').count()) === 1;
+    check(uploadOnly && (res?.status() ?? 500) < 500, `flag off: /dashboard/inbox only uploads (HTTP ${res?.status()}), no inbox data`);
+    // The leak pages' "no data yet" CTA (a fresh pilot restaurant, ingest flags off) must not lead to the empty inbox.
     await page.goto(`${BASE}/dashboard/leaks/breakdown?m=-24`, { waitUntil: 'networkidle' });
     check((await page.getByTestId('leak-state').getAttribute('data-state')) === 'noData', 'flag off: an empty month shows the breakdown noData state');
     check((await page.locator('main a[href="/dashboard/inbox"]').count()) === 0, 'flag off: the breakdown noData state has no link to /dashboard/inbox');

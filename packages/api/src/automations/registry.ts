@@ -29,14 +29,33 @@ export const AUTOMATION_OPTION_KEYS = [
   'priceCreepDigest',
   'contractExpiry',
   'priceListDiff',
-  // W3-09 / AU-11 (orchestrator 14.11): the order autopilot. preparedOrderDraft OFF until
-  // icp-keeper signs; backorderDraft ON (an in-app draft only); sendRescue ON (a staff
+  // W3-09 / AU-11 (orchestrator 14.11): the order autopilot. preparedOrderDraft ON since
+  // 01.01.2027: the owner approved it and icp-keeper signed it with changes (AU-12: its words, and
+  // only for a supplier ordered from in the app within 30 days); backorderDraft ON (an in-app draft only); sendRescue ON (a staff
   // notice only — it never sends anything to a supplier).
   'preparedOrderDraft',
   'backorderDraft',
   'sendRescue',
+  // AU-12: the day-old reminder and the bookkeeper's week ON (owner approval 01.01.2027). The
+  // allocation countdown OFF, and with no row below until its 08:15 slot exists in cron.ts: a
+  // switch for a message that cannot be sent yet would mislead.
+  'slaNudge',
+  'weeklyDigest',
+  'allocationCountdown',
+  // AU-15 (A20): a price accepted three times is proposed as the contract price. ON: it only shows a card.
+  'ruleSuggestions',
+  // AU-10 (catalogue A15): intake with less handwork. All ON: two only ask a person, the third only holds.
+  'senderProposals',
+  'crossChannelHold',
+  'looseUpload',
+  // AU-18: the missing-documents list on the 8th. OFF, and with no row below until its slot exists
+  // in cron.ts: a switch for a message that cannot be sent yet would mislead.
+  'missingDocsReport',
 ] as const;
 export type AutomationOptionKey = (typeof AUTOMATION_OPTION_KEYS)[number];
+
+/** AU-12 (AD6): the restaurant's own bookkeeper gets the week unless the owner turns it off. */
+export const WEEKLY_DIGEST_DEFAULT = true;
 
 export type AutomationControl =
   | { kind: 'flag'; flag: FeatureKey }
@@ -51,6 +70,7 @@ export type AutomationSlot =
   | '09:00'
   | '10:00'
   | '19:00'
+  | 'Sun 19:00'
   | '1st 07:45'
   | 'event'
   | 'view';
@@ -156,11 +176,12 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     key: 'eveningDigest',
     // AU-04: endOfDayReport.ts honours the option. A7 IS the 19:00 end-of-day digest
     // (one per recipient per Israel day), never a second evening mail. Default ON (today's behaviour).
+    // AU-12: one message per person by role, so the bookkeeper gets their own too.
     control: { kind: 'option', option: 'eveningDigest', default: true },
     slot: '19:00',
-    audience: ['owner', 'manager'],
+    audience: ['owner', 'manager', 'bookkeeper'],
     carriesIls: true,
-    // Historic + current `eod-report:` rows; `au:A7:` reserved for the digest's notify() keys.
+    // Historic `eod-report:` rows; `au:A7:` since AU-12 (one message per person through notify()).
     outboxMatch: {
       kind: 'anyOf',
       matchers: [
@@ -172,9 +193,9 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
   {
     id: 'A4',
     key: 'receiverBrief',
-    // AU-04: dailyExpectations.ts sends it (06:00, e-mail per AD3). A NEW send with no
-    // owner decision for default-on → OFF for existing tenants; an admin / owner turns it on.
-    control: { kind: 'option', option: 'receiverBrief', default: false },
+    // AU-04: dailyExpectations.ts sends it (06:00, e-mail per AD3). Default ON since the owner
+    // approved it (01.01.2027, AU-12); the owner's off switch stays.
+    control: { kind: 'option', option: 'receiverBrief', default: true },
     slot: '06:00',
     audience: ['receiver'],
     carriesIls: false,
@@ -275,7 +296,7 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
   {
     id: 'A16',
     key: 'orderPrepared',
-    control: { kind: 'option', option: 'preparedOrderDraft', default: false },
+    control: { kind: 'option', option: 'preparedOrderDraft', default: true },
     slot: '09:00',
     audience: ['owner', 'manager', 'chef'],
     carriesIls: false,
@@ -298,6 +319,65 @@ export const AUTOMATIONS: ReadonlyArray<AutomationDef> = [
     audience: ['owner', 'manager', 'chef'],
     carriesIls: false,
     outboxMatch: { kind: 'prefix', prefix: 'au:A16c:' },
+  },
+  // AU-12 (catalogue A17): a section of the 19:00 message, never a message of its own slot.
+  {
+    id: 'A17',
+    key: 'slaNudge',
+    control: { kind: 'option', option: 'slaNudge', default: true },
+    slot: '19:00',
+    audience: ['owner', 'manager', 'bookkeeper'],
+    carriesIls: true,
+    // It rides the evening message's row; AU-07 counts it by the audit action `approvals.sla_nudged`.
+    outboxMatch: { kind: 'none' },
+  },
+  {
+    id: 'A17w',
+    key: 'weeklyDigest',
+    // Sunday 19:00 in place of the evening message until cron.ts gets its Sunday 08:00 slot.
+    control: { kind: 'option', option: 'weeklyDigest', default: WEEKLY_DIGEST_DEFAULT },
+    slot: 'Sun 19:00',
+    audience: ['bookkeeper'],
+    carriesIls: true,
+    outboxMatch: { kind: 'prefix', prefix: 'au:A17w:' },
+  },
+  {
+    id: 'A20',
+    key: 'ruleSuggestions',
+    control: { kind: 'option', option: 'ruleSuggestions', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager'],
+    carriesIls: true,
+    outboxMatch: { kind: 'none' },
+    requires: 'contracts',
+  },
+  // AU-10 (catalogue A15): intake. Nothing here sends a message, pays or adds a sender by itself.
+  {
+    id: 'A15',
+    key: 'senderProposals',
+    control: { kind: 'option', option: 'senderProposals', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager'],
+    carriesIls: false,
+    outboxMatch: { kind: 'none' },
+  },
+  {
+    id: 'A15c',
+    key: 'crossChannelHold',
+    control: { kind: 'option', option: 'crossChannelHold', default: true },
+    slot: 'event',
+    audience: ['owner', 'manager', 'bookkeeper'],
+    carriesIls: true,
+    outboxMatch: { kind: 'none' },
+  },
+  {
+    id: 'A15d',
+    key: 'looseUpload',
+    control: { kind: 'option', option: 'looseUpload', default: true },
+    slot: 'view',
+    audience: ['owner', 'manager', 'bookkeeper'],
+    carriesIls: false,
+    outboxMatch: { kind: 'none' },
   },
 ];
 

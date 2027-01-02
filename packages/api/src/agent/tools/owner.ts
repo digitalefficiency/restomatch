@@ -209,6 +209,11 @@ export const approvalsSummary = procedureTool<Record<string, never>>({
   input: NO_INPUT,
   inputJson: NO_INPUT_JSON,
   toInput: () => undefined,
+  // The supplier's own words come from a page with no account: they stay on the screen, never in a model's input.
+  post: (r) => {
+    const { supplierChecks: _words, ...rest } = obj(r);
+    return rest;
+  },
   links: () => ['/dashboard/approvals'],
   facts: (d) => {
     const s = obj(d);

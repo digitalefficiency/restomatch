@@ -23,6 +23,8 @@ export interface BulkCandidate {
   /** null = no invoice yet: the row is its own group. */
   invoiceId: string | null;
   severity: string;
+  /** An invoice that came without an order is released one by one, whatever its severity. */
+  type?: string;
   /** The row's claimable ₪ in agorot (0 when nothing is claimable). */
   claimAgorot: number;
 }
@@ -46,7 +48,7 @@ export function bulkRefusals(
     perInvoice.set(key, (perInvoice.get(key) ?? 0) + Math.max(0, Math.round(c.claimAgorot)));
   }
   for (const c of items) {
-    if (c.severity === 'block') out.set(c.discrepancyId, 'block');
+    if (c.severity === 'block' || c.type === 'UNORDERED_ARRIVAL') out.set(c.discrepancyId, 'block');
     else if ((perInvoice.get(groupOf(c)) ?? 0) > capAgorot) out.set(c.discrepancyId, 'over_cap');
   }
   return out;

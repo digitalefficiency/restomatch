@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import {
+  confirmedCopySql,
   AWAITING_QUESTION_SQL,
   LEAK_EXCLUDED_TYPES,
   LEAK_FILTER,
@@ -32,6 +33,7 @@ import {
 } from '../lib/dueDate';
 import { featureEnabled } from '../lib/features';
 import { canActOn } from '../lib/roles';
+import { releaseStandings } from '../match/consolidatedRelease';
 import { vatAtRisk } from '../vat/vatAtRisk';
 
 import { financeProcedure, router } from '../trpc';
@@ -231,6 +233,7 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
                  AND jsonb_array_length(i.ocr_payload -> 'raw' -> 'reviewReasons') > 0
                  AND COALESCE(i.ocr_payload -> 'raw' ->> 'kind', '') <> 'consolidated') AS review_held,
                COALESCE(i.total_incl_vat, 0) AS total_incl, COALESCE(i.total_excl_vat, 0) AS total_excl,
+               COALESCE(i.ocr_payload -> 'raw' ->> 'kind' = 'consolidated', false) AS consolidated,
                i.supplier_id, s.name AS supplier_name, s.name_en AS supplier_name_en,
                -- G-14 Q3: does it have any leak line? Only those need the per-invoice leak batch.
                EXISTS (
@@ -321,12 +324,21 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
         LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${rid}
         WHERE i.restaurant_id = ${rid}
           AND i.status <> 'paid'
+          -- AU-10: a paper a person ruled a copy is not waiting to be paid.
+          AND NOT ${confirmedCopySql('i')}
           ${windowSql}
           -- Checked invoices, plus the read-but-unmatched ones (consolidated invoices waiting
           -- for their PO link, shown as T4 "waiting to be linked"); not invoices still in OCR.
           AND i.status <> 'ocr_pending'
         ORDER BY at DESC, i.invoice_number
   `;
+}
+
+/** Marks on each consolidated row whether a person released it for payment (match/consolidatedRelease.ts). */
+async function readReleases(db: Database, rid: string, raw: Row[]): Promise<Row[]> {
+  const ids = raw.filter((r) => r.consolidated === true).map((r) => String(r.id));
+  const standing = ids.length > 0 ? await releaseStandings(db, rid, ids) : null;
+  return standing?.size ? raw.map((r) => ({ ...r, release: standing.get(String(r.id)) })) : raw;
 }
 
 /** One SQL row (+ its breakdown entry, if any) → its pay-run invoice. Shared by `month` and `list`. */
@@ -361,7 +373,9 @@ function invoiceOfRow(row: Row, b: LeakBreakdownInvoice | null): PayRunInvoice {
     !awaitingCount &&
     !awaitingQuestion &&
     !awaitingReview &&
-    ((b?.pendingLink ?? false) || row.matched !== true || (!b && row.has_ua === true));
+    // A person released it for payment: nothing to link. Changed since: held again.
+    row.release !== 'live' &&
+    (row.release === 'held' || (b?.pendingLink ?? false) || row.matched !== true || (!b && row.has_ua === true));
   if (pendingLink || awaitingCount || awaitingQuestion || awaitingReview) s.status = 'hold';
   // G-09: a page question is open in the inbox — never "pay" while a page is undecided.
   const openPageQuestion = row.open_page === true;
@@ -403,7 +417,7 @@ async function loadPayRunInputs(db: Database, rid: string, monthOffset: 0 | -1 |
     const hero = await computeLeakHero(db, rid, { monthOffset, now });
     window = { start: hero.monthStart, end: hero.monthEnd };
   }
-  const raw = rowsOf(await db.execute(unpaidInvoicesSql(rid, window)));
+  const raw = await readReleases(db, rid, rowsOf(await db.execute(unpaidInvoicesSql(rid, window))));
   // Per-invoice capped leak for every listed invoice WITH a leak line (G-14 Q3: the batch
   // computeInvoicesLeak, no 200-row window; an invoice with no leak line has nothing to cap),
   // so each row's claim ₪ comes from the same lines and rules as the letters.
@@ -1016,14 +1030,12 @@ export async function computePayRunMonth(
   const hero = await computeLeakHero(db, rid, { monthOffset });
   // The month's invoices not marked paid (matched, or read but waiting for a PO link) — same
   // date rule as the hero.
-  const res = await db.execute(
-    unpaidInvoicesSql(rid, { start: hero.monthStart, end: hero.monthEnd }),
-  );
+  const raw = await readReleases(db, rid, rowsOf(await db.execute(unpaidInvoicesSql(rid, { start: hero.monthStart, end: hero.monthEnd }))));
   // G-14 Q3: every listed invoice's leak from the batch (no 200-row window).
   const byInvoice = await computeInvoicesLeak(
     db,
     rid,
-    rowsOf(res).filter((r) => r.has_leak === true).map((r) => String(r.id)),
+    raw.filter((r) => r.has_leak === true).map((r) => String(r.id)),
   );
 
   // "חסר מספר הקצאה": the same vatAtRisk() hold payRun.list applies (holdReasonsOf
@@ -1033,7 +1045,7 @@ export async function computePayRunMonth(
   const vatByInvoice = new Map(vat.rows.map((r) => [r.invoiceId, r.vatAtRisk]));
 
   const groups = new Map<string, PayRunSupplier & { a: Record<string, number> }>();
-  for (const row of rowsOf(res)) {
+  for (const row of raw) {
     const id = String(row.id);
     let inv = invoiceOfRow(row, byInvoice.get(id) ?? null);
     if (

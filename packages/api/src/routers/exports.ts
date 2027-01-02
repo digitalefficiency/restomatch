@@ -1,4 +1,4 @@
-import { uuidOrNull } from '@restomatch/charts';
+import { confirmedCopySql, uuidOrNull } from '@restomatch/charts';
 import { z } from 'zod';
 import {
   and,
@@ -20,6 +20,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { bookkeeperProcedure, requireFeature, router } from '../trpc';
+import { vatBasisOf, type VatBasis } from '../lib/claims';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
 
 /** Bookkeeping exports require the accounting_export plan feature. */
@@ -41,6 +42,11 @@ const STATUS_HE: Record<string, string> = {
   paid: 'שולמה',
   disputed: 'פער פתוח',
 };
+
+/** The order the statuses are read in: what still needs a decision first. */
+const CONTENT_STATUSES = [...EXPORTABLE_INVOICE_STATUSES].sort((a, b) => Number(b === 'disputed') - Number(a === 'disputed'));
+/** How many of the file's rows the screen shows before the download. */
+const FIRST_ROWS = 5;
 
 const PeriodSchema = z.object({
   from: z.string().date(),
@@ -102,7 +108,7 @@ export const exportsRouter = router({
       input.to,
     );
     const ids = rows.map((r) => r.id);
-    const gaps = await openGapByInvoice(ctx.db, ctx.session.restaurantId, ids);
+    const gaps = await openGapRows(ctx.db, ctx.session.restaurantId, ids);
     const [totals] = ids.length
       ? await ctx.db
           .select({
@@ -113,13 +119,15 @@ export const exportsRouter = router({
       : [{ total: '0.00' }];
     const disputedIds = rows.filter((r) => r.status === 'disputed').map((r) => r.id);
     // Σ in integer agorot (each value is a 2-dp NUMERIC string from Postgres).
-    const inDisputeAgorot = [...gaps.values()].reduce((acc, v) => acc + shekelStringToAgorot(v), 0n);
+    const inDisputeAgorot = gaps.reduce((acc, g) => acc + shekelStringToAgorot(g.amount), 0n);
     return {
       invoiceCount: rows.length,
       totalInclVat: totals?.total ?? '0.00',
       disputedCount: disputedIds.length,
-      withOpenGapCount: gaps.size,
+      withOpenGapCount: gaps.length,
       amountInDispute: agorotToShekelString(inDisputeAgorot),
+      /** What that sum is counted in; 'mixed' when its gaps are on several VAT bases. */
+      amountInDisputeBasis: basisOfTypes(gaps.flatMap((g) => g.types)),
       undatedCount,
       missingTotalCount: rows.filter((r) => r.totalInclVat === null).length,
       missingBusinessIdCount: rows.filter((r) => !r.supplierBusinessId).length,
@@ -136,6 +144,36 @@ export const exportsRouter = router({
     .query(({ ctx, input }): Promise<ExportPreview> =>
       computeExportPreview(ctx.db, ctx.session.restaurantId, input.from, input.to),
     ),
+
+  /**
+   * DS3-09: what is inside the file, for the screen before the download: count and ₪ incl. VAT per
+   * status, and the file's first rows. The same query, order and columns as `invoicesCsv` (the
+   * statuses add up to `summary`), in integer agorot; a row with no total counts and adds ₪0.
+   */
+  contents: exportProcedure.input(PeriodSchema).query(async ({ ctx, input }) => {
+    const { rows, tz } = await fetchInvoices(ctx.db, ctx.session.restaurantId, input.from, input.to);
+    const gaps = await openGapByInvoice(ctx.db, ctx.session.restaurantId, rows.slice(0, FIRST_ROWS).map((r) => r.id));
+    const agorot = (v: string | null) => (v === null ? null : Number(shekelStringToAgorot(v)));
+    const byStatus = CONTENT_STATUSES.map((status) => {
+      const of = rows.filter((r) => r.status === status);
+      return { status, count: of.length, totalInclVatAgorot: of.reduce((s, r) => s + (agorot(r.totalInclVat) ?? 0), 0) };
+    }).filter((s) => s.count > 0);
+    return {
+      byStatus,
+      firstRows: rows.slice(0, FIRST_ROWS).map((r) => ({
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        date: r.invoiceDate ? localIsoDate(r.invoiceDate, tz) : null,
+        supplierName: r.supplierName,
+        supplierBusinessId: r.supplierBusinessId,
+        exclVatAgorot: agorot(r.totalExclVat),
+        vatAgorot: agorot(r.vatAmount),
+        inclVatAgorot: agorot(r.totalInclVat),
+        status: r.status as (typeof CONTENT_STATUSES)[number],
+        openGapAgorot: agorot(gaps.get(r.id) ?? '0.00'),
+      })),
+    };
+  }),
 
   /**
    * Israeli uniform file (קובץ 1000) — record type C100 only for now.
@@ -197,6 +235,7 @@ export async function fetchInvoices(
     eq(invoices.restaurantId, restaurantId),
     inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]),
     notDuplicate,
+    notConfirmedCopySql,
     notIncludedSql,
   );
   const pick = {
@@ -241,10 +280,12 @@ export async function fetchInvoices(
   // Checked invoices with no invoice date (OCR missed it) can't be placed in a
   // period, so no export carries them. Count the ones created in this period so
   // the UI can warn the bookkeeper instead of silently dropping them.
-  const undated = await undatedRows(db, restaurantId, fromDate, toDate, and(inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]), notDuplicate)!);
+  const undated = await undatedRows(db, restaurantId, fromDate, toDate, and(inArray(invoices.status, [...EXPORTABLE_INVOICE_STATUSES]), notDuplicate, notConfirmedCopySql)!);
   return { rows, tz, undatedCount: undated.length };
 }
 
+/** AU-10 · not a paper a person ruled the same as another: exporting it would reclaim its VAT twice. */
+export const notConfirmedCopySql = sql`not ${confirmedCopySql('invoices')}`;
 /** G-09 · the carrier's recorded group (raw.carrierOf), as stored; null for any other invoice. */
 const carrierOfRawSql = sql<unknown>`(${invoices.ocrPayload} -> 'raw' -> 'carrierOf')`;
 /** G-09 · this invoice records a group (a jsonb key test on its own row, no subquery). */
@@ -396,7 +437,22 @@ export async function openGapByInvoice(
   restaurantId: string,
   invoiceIds: string[],
 ): Promise<Map<string, string>> {
-  if (invoiceIds.length === 0) return new Map();
+  return new Map((await openGapRows(db, restaurantId, invoiceIds)).map((r) => [r.invoiceId, r.amount]));
+}
+
+/** One basis, or 'mixed' when the gap types of a sum are on several. */
+function basisOfTypes(types: readonly string[]): VatBasis | 'mixed' {
+  const bases = new Set(types.map(vatBasisOf));
+  return bases.size > 1 ? 'mixed' : ([...bases][0] ?? 'excl');
+}
+
+/** The open ₪ of each invoice, and the types of the gaps that add to it. */
+async function openGapRows(
+  db: import('@restomatch/db').Database,
+  restaurantId: string,
+  invoiceIds: string[],
+): Promise<{ invoiceId: string; amount: string; types: string[] }[]> {
+  if (invoiceIds.length === 0) return [];
   const latest = db
     .selectDistinctOn([matchRuns.invoiceId], { id: matchRuns.id, invoiceId: matchRuns.invoiceId })
     .from(matchRuns)
@@ -407,6 +463,7 @@ export async function openGapByInvoice(
     .select({
       invoiceId: latest.invoiceId,
       amount: sql<string>`sum(abs(coalesce(${discrepancies.deltaAmount}, 0)))::numeric(14,2)::text`,
+      types: sql<string[] | null>`array_agg(distinct ${discrepancies.type}::text) filter (where coalesce(${discrepancies.deltaAmount}, 0) <> 0)`,
     })
     .from(discrepancies)
     .innerJoin(latest, eq(latest.id, discrepancies.matchRunId))
@@ -418,7 +475,7 @@ export async function openGapByInvoice(
       ),
     )
     .groupBy(latest.invoiceId);
-  return new Map(rows.map((r) => [r.invoiceId as string, r.amount]));
+  return rows.map((r) => ({ invoiceId: r.invoiceId as string, amount: r.amount, types: r.types ?? [] }));
 }
 
 /** "1234.50" / "-3.1" → integer agorot (exact; no float). */

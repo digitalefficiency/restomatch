@@ -5,7 +5,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { invoices } from '@/lib/i18n/messages/invoices';
 import { originalProps } from '@/lib/i18n/original';
 import { createTranslator } from '@/lib/i18n/translate';
-import { stateKey, stateLook, type StateTone } from '@/lib/invoices/state';
+import { drawnState, type StateTone } from '@/lib/invoices/state';
 import type { RegisterRow } from './model';
 
 /** INV-02 · the small pieces that a row of the table and its summary draw alike. */
@@ -16,9 +16,10 @@ const PILL: Record<Exclude<StateTone, 'quiet'>, StatusTone> = { block: 'danger',
  * The invoice's state (SPEC §2.3): a tinted pill while money or a document waits for somebody, else
  * a quiet word. "פער פתוח" is red when one of its open gaps blocks payment, amber when none does.
  */
-export function InvoiceState({ row, locale }: { row: Pick<RegisterRow, 'state' | 'holding'>; locale: Locale }) {
-  const { tone, icon } = stateLook(row.state, row.holding?.worstSeverity ?? null);
-  const word = createTranslator(locale, invoices)(stateKey(row.state));
+export function InvoiceState({ row, locale }: { row: Pick<RegisterRow, 'state' | 'holding'> & { confirmedCopy?: boolean }; locale: Locale }) {
+  const { key, look } = drawnState(row.state, row.holding?.worstSeverity ?? null, row.confirmedCopy);
+  const { tone, icon } = look;
+  const word = createTranslator(locale, invoices)(key);
   return (
     <span data-testid="invoice-state" data-tone={tone} className="inline-flex">
       {tone === 'quiet' ? (

@@ -28,6 +28,7 @@ import type { AwaitingRouting } from '../approvals/awaiting';
 import { openPageQuestionSql } from '../documents/questions';
 import type { VatBasis } from '../lib/claims';
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz } from '../lib/time';
+import type { WaiveReasonCode } from './holding';
 import { heldRolesOf, holderOf, membersOf, rolesHeldBy, routedRoleOf, waitingOnOf } from './holders';
 import {
   DECIDED_STATUSES,
@@ -100,6 +101,8 @@ interface HistoryEventBase {
  *  - `undone` · a decision or a pass-on was taken back by the person who made it
  *  - `set_checked` / `set_undone` · a person checked which delivery notes a consolidated invoice covers
  *    (AU-09), or took such a check back
+ *  - `released` / `release_undone` · a person released a consolidated invoice for payment (the reason, when
+ *    there was something to give one for), or took the release back
  */
 export type HistoryEvent =
   | (HistoryEventBase & { kind: 'order_sent' })
@@ -111,7 +114,9 @@ export type HistoryEvent =
   | (HistoryEventBase & { kind: 'decided'; decision: DecisionRecord })
   | (HistoryEventBase & { kind: 'undone'; undid: 'decision' | 'pass_on'; role: GapRole | null })
   | (HistoryEventBase & { kind: 'set_checked' })
-  | (HistoryEventBase & { kind: 'set_undone' });
+  | (HistoryEventBase & { kind: 'set_undone' })
+  | (HistoryEventBase & { kind: 'released'; reasonCode: WaiveReasonCode | null; reasonText: string | null })
+  | (HistoryEventBase & { kind: 'release_undone' });
 
 export type HistoryEventKind = HistoryEvent['kind'];
 
@@ -199,6 +204,8 @@ export interface DecidedRow {
   passedOn: PassedOn | null;
   /** As on the queue row: the role it is routed to now (the manager's for no routing), and since when. */
   routing: GapRole;
+  /** Always false here: a decided gap waits for nobody. */
+  shared: boolean;
   since: Date;
   /** The VAT basis of `claimAgorot` (and of the decision's amount). */
   claimBasis: VatBasis;
@@ -249,6 +256,8 @@ const KIND_RANK: Readonly<Record<HistoryEventKind, number>> = {
   undone: 7,
   set_checked: 8,
   set_undone: 9,
+  released: 10,
+  release_undone: 11,
 };
 
 const asGapRole = (v: unknown): GapRole | null =>
@@ -432,14 +441,20 @@ export async function loadInvoiceHistory(
         eq(auditLog.restaurantId, rid),
         eq(auditLog.entityType, 'invoice'),
         eq(auditLog.entityId, inv.id),
-        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone']),
+        inArray(auditLog.action, ['consolidated.set_chosen', 'consolidated.set_undone', 'consolidated.released', 'consolidated.release_undone']),
       ),
     );
   for (const c of checks) {
-    push(
-      { kind: c.action === 'consolidated.set_chosen' ? 'set_checked' : 'set_undone', at: c.at, gapId: null, by: asGapRole((c.after as Json | null)?.role), byYou: c.userId === me },
-      c.at,
-    );
+    const after = (c.after ?? {}) as Json;
+    const who = { at: c.at, gapId: null, by: asGapRole(after.role), byYou: c.userId === me };
+    if (c.action === 'consolidated.released') {
+      const code = (after.reasonCode as WaiveReasonCode | null) ?? null;
+      push({ kind: 'released', ...who, reasonCode: code, reasonText: code === 'other' ? ((after.reason as string | null) ?? null) : null }, c.at);
+    } else if (c.action === 'consolidated.release_undone') {
+      push({ kind: 'release_undone', ...who }, c.at);
+    } else {
+      push({ kind: c.action === 'consolidated.set_chosen' ? 'set_checked' : 'set_undone', ...who }, c.at);
+    }
   }
 
   const runOf = new Map(runs.map((r) => [r.id, r]));
@@ -742,6 +757,7 @@ export async function loadDecided(
       reason: facts.reasonOf({ id: r.id, ruleId: r.ruleId, type: String(r.type) }),
       passedOn: null,
       routing: holderOf(r.requiredRole, held),
+      shared: false,
       since: r.createdAt,
       claimBasis: gapBasisOf(String(r.type)),
       decision,

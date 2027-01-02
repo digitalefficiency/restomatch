@@ -39,6 +39,8 @@ export interface GapLineInput {
   role: GapRole;
   /** Routed to the viewer's own role ("אצלכם"); never for a gap with no routed role. */
   mine: boolean;
+  /** The owner's and management's alike: the line names both, for everyone. */
+  shared?: boolean;
   /** When its wait started (the pass-on, else the gap row's creation). */
   since: Date;
   reason: GapReason;
@@ -88,6 +90,8 @@ const REASON_CODE_LABEL: Readonly<Record<WaiveReasonCode, MessageKey<ApprovalsMe
   not_duplicate: 'reasons.not_duplicate',
   negligible: 'reasons.negligible',
   rule_wrong: 'reasons.rule_wrong',
+  ordered_by_phone: 'reasons.ordered_by_phone',
+  standing_service: 'reasons.standing_service',
   reviewed: 'decision.reviewedDone',
   other: 'reasons.other',
 };
@@ -150,6 +154,7 @@ export function gapOfQueueRow(row: QueueRow, viewer: GapRole): GapLineInput {
   return {
     role: row.routing,
     mine: row.waitingOn === viewer,
+    shared: row.shared,
     since: row.passedOn?.at ?? row.createdAt,
     reason: row.reason,
     passedOn: row.passedOn,
@@ -218,7 +223,7 @@ export function reasonText(gap: { reason: GapReason; passedOn: PassedOn | null }
 /** The full line: "אצלכם 10 ימים, כי חיוב על יותר ממה שהתקבל חוסם תשלום." or, with no phrase, "אצל הבעלים 4 ימים." */
 export function gapLine(gap: GapLineInput, now: Date, locale: Locale, timeZone: string): string {
   const t = tr(locale);
-  const who = withWhom(gap, locale);
+  const who = gap.shared ? t('gap.either.who') : withWhom(gap, locale);
   const days = waitDays(gap.since, now, timeZone);
   const reason = reasonText(gap, locale);
   if (days === 0) return reason ? t('gap.line.today', { who, reason }) : t('gap.line.todayPlain', { who });
@@ -283,7 +288,10 @@ export function decidedWhenText(decision: DecisionRecord, now: Date, locale: Loc
  * (`messages/approvals` `reasons.*`, INV-04's group: its keys must stay; 'reviewed' reads the
  * frozen `decision.reviewedDone`); null when none.
  */
-export function decisionReasonText(decision: DecisionRecord, locale: Locale): string | null {
+export const decisionReasonText = (decision: DecisionRecord, locale: Locale): string | null => waiveReasonText(decision, locale);
+
+/** The same for a release of a consolidated invoice, which is no decision on a gap. */
+export function waiveReasonText(decision: Pick<DecisionRecord, 'reasonCode' | 'reasonText'>, locale: Locale): string | null {
   const typed = decision.reasonText?.trim();
   if (typed) return typed;
   if (decision.reasonCode == null) return null;
@@ -308,15 +316,17 @@ export function mayDecideTooText(locale: Locale): string {
 
 /**
  * For a role that may not decide: "ההחלטה אצל הבעלים, ואין צורך בפעולה מצדכם." (`full`), or
- * "ההחלטה אצל הבעלים." (`short`, the list's summary and the foot of the whole-screen document).
+ * "ההחלטה אצל הבעלים." (`short`; `shared`: "אצל הבעלים או הניהול"; the list's summary and the foot of the whole-screen document).
  */
-export function notYoursText(role: GapRole, form: 'full' | 'short', locale: Locale): string {
-  return tr(locale)(form === 'full' ? 'gap.notYours.full' : 'gap.notYours.short', { role: roleWord(role, 'the', locale) });
+export function notYoursText(role: GapRole, form: 'full' | 'short', locale: Locale, shared = false): string {
+  const who = shared ? tr(locale)('gap.either.the') : roleWord(role, 'the', locale);
+  return tr(locale)(form === 'full' ? 'gap.notYours.full' : 'gap.notYours.short', { role: who });
 }
 
 /** An invoice that waits to be linked: "מחכה לשיוך להזמנה", or "השיוך לתעודות המשלוח עוד לא פעיל" for a consolidated invoice (no full stop: a screen adds it in a sentence). */
-export function awaitingLinkText(consolidated: boolean, locale: Locale): string {
-  return tr(locale)(consolidated ? 'gap.link.deliveryNotes' : 'gap.link.order');
+/** `releases`: consolidated invoices are released for payment here (the feature `consolidatedMatch`). */
+export function awaitingLinkText(consolidated: boolean, locale: Locale, releases = false): string {
+  return tr(locale)(consolidated ? (releases ? 'gap.link.release' : 'gap.link.deliveryNotes') : 'gap.link.order');
 }
 
 /** Whole days from `now`'s day to the pay-by day (`payBy.date`, 'YYYY-MM-DD'): 0 on the day, negative when late. */

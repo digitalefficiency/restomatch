@@ -30,8 +30,10 @@ export const nav: Shape<typeof he> = {
     ledger: 'ሕሳብ ኣቕረብቲ',
     supplierDetail: 'ኣቕራቢ',
     supplierLeakCard: 'ካርድ ብኽነት ኣቕራቢ',
+    supplierPack: 'ምድላው ንርክብ ምስ ኣቕራቢ',
     exports: 'ምዕጻው ወርሒ ከምኡ’ውን ምውጻእ',
     close: 'ምዕጻው ወርሒ', // review
+    missingDocs: 'ዝጎደሉ ሰነዳት', // review
     reports: 'ጸብጻባት',
     monthlyReport: 'ወርሓዊ ጸብጻብ',
     digest: 'ቅድመ-ርእይቶ ወርሓዊ ኢመይል',
@@ -64,6 +66,7 @@ export const nav: Shape<typeof he> = {
     settings: 'ቅጥዕታት',
     automations: 'ኣውቶሜሽን',
     notificationSettings: 'መፍለጢታት', // review
+    digestPreview: 'ቅድመ-ርእይቶ መልእኽትታት', // review
     share: 'ምክፋል', // review
   },
   bar: {

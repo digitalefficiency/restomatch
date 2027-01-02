@@ -345,11 +345,12 @@ export function sectionFromParam(raw: string | string[] | undefined | null): Sec
   return v && (PARAM_SECTIONS as readonly string[]).includes(v) ? (v as SectionId) : 'display';
 }
 
-/** The open section for a pathname and its `?s=` value. */
-export function activeSection(pathname: string | null, s: string | null): SectionId {
+/** The open section for a pathname and its `?s=` value; null on a settings page with no row of its own. */
+export function activeSection(pathname: string | null, s: string | null): SectionId | null {
   const p = (pathname ?? '').replace(/\/+$/, '');
   if (p === `${SETTINGS_BASE}/automations` || p.startsWith(`${SETTINGS_BASE}/automations/`))
     return 'automations';
+  if (p.startsWith(`${SETTINGS_BASE}/`)) return null;
   return sectionFromParam(s);
 }
 

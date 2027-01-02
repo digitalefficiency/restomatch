@@ -67,6 +67,7 @@ const BASE: QueueItem = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'manager',
+  shared: false,
   since: new Date('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };
@@ -84,6 +85,7 @@ const SUMMARY: QueueSummary = {
   pageHeld: { count: 0 },
   others: { count: 0, amountIls: 0, byRole: [] },
   byRouting: [],
+  supplierChecks: null,
   invoices: { count: 0, totalInclVatAgorot: 0 },
   timeZone: 'Asia/Jerusalem',
 };

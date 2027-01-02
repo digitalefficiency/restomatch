@@ -13,7 +13,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import type { AppContext, MemberSession } from './context';
-import { getEntitlements } from './entitlements';
+import { featureOpen, getEntitlements } from './entitlements';
 import { appError, publicErrorMessage, resolveAppError } from './errors';
 import { hasCap, type Cap } from './lib/capabilities';
 
@@ -271,7 +271,8 @@ export const adminProcedure = authedProcedure.meta({ tier: 'admin' }).use(async 
  *
  * Runs inside the member transaction (GUC set), so getEntitlements reads under
  * RLS. Throws FORBIDDEN with code ENTITLEMENT_REQUIRED so the web can show an
- * upgrade CTA. This is the single revenue-enforcement point — keep gates here,
+ * upgrade CTA. An ended plan keeps what it had (featureOpen): only new paid work
+ * depends on the subscription's state. This is the single revenue-enforcement point — keep gates here,
  * not scattered in resolvers.
  */
 export function requireFeature(feature: FeatureKey) {
@@ -281,7 +282,7 @@ export function requireFeature(feature: FeatureKey) {
       throw new TRPCError({ code: 'FORBIDDEN', message: 'no active restaurant' });
     }
     const ent = await getEntitlements(ctx.db, session.restaurantId);
-    if (!ent.active || !ent.features.includes(feature)) {
+    if (!featureOpen(ent, feature)) {
       throw new TRPCError({
         code: 'FORBIDDEN',
         message: `ENTITLEMENT_REQUIRED:${feature}`,

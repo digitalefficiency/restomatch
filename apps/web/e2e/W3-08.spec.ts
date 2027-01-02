@@ -48,12 +48,11 @@ test('three tabs, the number once, the month kept', async ({ page }) => {
   await expect(page.getByTestId('report-status')).toBeVisible();
   await expect(page.getByTestId('report-step').first()).toBeVisible();
 
-  // Pick last month in the 12-month select; the tab link keeps it.
+  // Pick last month in the 12-month select (it acts at once, DS3-08); the tab link keeps it.
   const options = page.getByTestId('report-month').locator('option');
   await expect(options).toHaveCount(12);
   const last = await options.nth(1).getAttribute('value');
   await page.getByTestId('report-month').selectOption(last!);
-  await page.getByRole('button', { name: he.show }).click();
   await expect(page).toHaveURL(new RegExp(`month=${last}`));
   await page.waitForLoadState('networkidle');
   const numberAgorot = await page.getByTestId('report-number').getAttribute('data-agorot');
@@ -86,10 +85,13 @@ test('the old digest page answers 308 to the sent tab', async ({ page }) => {
   await expect(page.getByTestId('report-tab-sent')).toHaveAttribute('aria-current', 'page');
 });
 
-test('D11: Frank Ruhl Libre on the cover only, never on ₪', async ({ page }) => {
+test('D11: Frank Ruhl Libre on the printed cover only, never on ₪', async ({ page }) => {
   await page.goto('/dashboard/reports/monthly');
   const coverFont = await page.getByTestId('report-cover-title').evaluate((el) => getComputedStyle(el).fontFamily);
-  expect(coverFont).toMatch(/Frank Ruhl Libre/);
+  // DS3-08: the title on screen is in the interface face; the printed header keeps the display face.
+  expect(coverFont).not.toMatch(/Frank Ruhl Libre/);
+  const printFont = await page.locator('[data-report-print-header]').evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(printFont).toMatch(/Frank Ruhl Libre/);
   const numberFont = await page.getByTestId('report-number').evaluate((el) => getComputedStyle(el).fontFamily);
   expect(numberFont).not.toMatch(/Frank Ruhl Libre/);
   // No shekel sign is rendered inside any display-face element.

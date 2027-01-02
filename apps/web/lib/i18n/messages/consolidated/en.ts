@@ -6,6 +6,7 @@ export const en: Shape<typeof he> = {
   subtitle: "The consolidated invoice against the supplier's delivery notes for {period}",
   proposal: 'For review — not yet linked',
   proposalNote: 'Read-only: the invoice is still waiting to be linked and is counted in neither the leak nor the spend.',
+  proposalNoteRelease: 'Not linked yet, so it is counted in neither the leak nor the spend.',
   reference: 'Match for reference',
   referenceNote: 'Read-only: this invoice has already been handled — the match is shown for reference.',
   status: {
@@ -142,5 +143,20 @@ export const en: Shape<typeof he> = {
     undoCheck: 'Undo the mark',
     undone: 'The mark was removed',
     conflict: 'The invoice changed meanwhile. The page is updated.',
+  },
+  release: {
+    title: 'Release for payment',
+    press: 'Release for payment',
+    asBilled: 'Pay as billed',
+    cost: 'You will pay {supplier} {amount} incl. VAT.',
+    supplierFallback: 'the supplier',
+    notCompared: 'We could not compare the invoice with the delivery notes.',
+    who: 'The owner or management releases it for payment.',
+    done: 'Released for payment',
+    changed: 'The release of {date} no longer stands, because something has changed since.',
+    saved: 'The release is saved',
+    undo: 'Undo',
+    undoRelease: 'Undo the release',
+    undone: 'The release was undone',
   },
 };

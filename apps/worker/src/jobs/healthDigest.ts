@@ -59,6 +59,11 @@ export const DIGEST_QUEUES = [
   'price-alerts',
   'recovery-reminders',
   'monthly-report',
+  // AU-12 (watched from the day their cron slots exist).
+  'weekly-digest',
+  'allocation-deadline',
+  // AU-18 (watched from the day its cron slot exists).
+  'missing-docs',
 ] as const;
 
 export const OCR_STALE_AFTER_MS = 30 * 60_000;

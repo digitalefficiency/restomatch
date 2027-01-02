@@ -30,10 +30,21 @@ export function readDuplicateOf(ocrPayload: unknown): DuplicateOfMarker | null {
   return { invoiceId: typeof d.invoiceId === 'string' ? d.invoiceId : null, invoiceNumber: d.invoiceNumber };
 }
 
-/** The same payload with the duplicate marker removed (the number was fixed). */
+/** AU-10: a person ruled it the same paper as another invoice (charts `confirmedCopySql`, over a read payload). */
+export function isConfirmedCopy(ocrPayload: unknown): boolean {
+  const raw = (ocrPayload as { raw?: { duplicateOf?: { basis?: unknown } } } | null | undefined)?.raw;
+  return raw?.duplicateOf?.basis === 'cross_channel';
+}
+
+/** The same payload with the duplicate marker, and the reason that named it, removed (the number was fixed). */
 export function withoutDuplicateOf<T>(ocrPayload: T): T {
   const p = ocrPayload as { raw?: unknown } | null | undefined;
   if (!p || typeof p.raw !== 'object' || p.raw === null || !('duplicateOf' in p.raw)) return ocrPayload;
   const { duplicateOf: _drop, ...raw } = p.raw as Record<string, unknown>;
+  if (Array.isArray(raw.reviewReasons)) {
+    const left = raw.reviewReasons.filter((r) => r !== 'duplicate_number');
+    if (left.length > 0) raw.reviewReasons = left;
+    else delete raw.reviewReasons;
+  }
   return { ...(p as object), raw } as T;
 }

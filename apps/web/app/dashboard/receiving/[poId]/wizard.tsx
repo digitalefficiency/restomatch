@@ -28,6 +28,7 @@ import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
 import { SYNCED_EVENT, enqueuePhoto, idbAvailable, isNetworkError, isTransientFailure, type SyncedPhotoDetail } from '@/lib/pwa/offlineQueue';
 import { adaptReconciliation, keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
+import { QuotaReason } from '@/lib/components/QuotaReason';
 import { failedReadNotice, onRegisterError, type OcrNotice } from './_capture';
 import { fromGrLine } from './_count';
 import { withoutStamp, type GrLinePayload, type RowStamp } from '@/lib/pwa/lineOutbox';
@@ -1484,7 +1485,7 @@ function OcrNoticeBanner({
       }`}
     >
       <Info className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
-      <span className="flex-1">{text}</span>
+      <div className="flex-1">{notice === 'quota' ? <QuotaReason newTab>{text}</QuotaReason> : text}</div>
       {canRefresh ? (
         <button
           type="button"

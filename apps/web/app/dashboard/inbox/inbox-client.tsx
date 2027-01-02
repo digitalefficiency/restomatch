@@ -14,6 +14,7 @@ import { originalProps } from '@/lib/i18n/original';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { trpc } from '@/lib/trpc/client';
 import { dateTimeDot } from '../orders/date-text';
+import { IntakeTop, type Handwork } from './handwork';
 import { REFUSALS } from './refusals';
 
 type Kind = 'whatsapp' | 'email';
@@ -69,6 +70,9 @@ export interface InboxMessage {
 interface Props {
   filter: 'all' | 'needs_review' | 'errors';
   canManage: boolean;
+  /** AU-10: owner and management, who alone add a sender to the list. */
+  canList: boolean;
+  handwork: Handwork;
   features: Record<Kind, boolean>;
   needsReview: number;
   suppliers: Array<{ id: string; name: string; nameEn: string | null }>;
@@ -195,7 +199,7 @@ export function InboxClient(props: Props) {
       const r = await bulk.mutateAsync({ documentIds: pickedIds });
       toast.success(t('inbox.bulkDone', { count: formatNumber(r.invoiceIds.length, locale) }));
       setPicked(new Set());
-      await refetch();
+      await Promise.all([refetch(), utils.ingest.handwork.invalidate()]);
     } catch (err) {
       toast.error(localizeServerError(err, locale, t('inbox.actionFailed', { message: '' })));
     }
@@ -210,7 +214,7 @@ export function InboxClient(props: Props) {
     try {
       await fn();
       toast.success(ok);
-      await refetch();
+      await Promise.all([refetch(), utils.ingest.handwork.invalidate()]);
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
       // G-09: a named page-question refusal reads as a sentence; anything else is localised.
@@ -224,6 +228,8 @@ export function InboxClient(props: Props) {
 
   return (
     <div className="space-y-6">
+      {props.filter === 'errors' ? null : <IntakeTop initial={props.handwork} canList={props.canList} quiet={pickedIds.length > 0} onChanged={refetch} />}
+
       {/* Filters: real links-as-tabs (approvals-36) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs
@@ -461,6 +467,7 @@ export function InboxClient(props: Props) {
                                   </Select>
                                   <Button
                                     size="sm"
+                                    variant="secondary"
                                     className="min-h-11"
                                     disabled={approve.isPending}
                                     onClick={() =>
@@ -478,27 +485,29 @@ export function InboxClient(props: Props) {
                                   >
                                     {t('inbox.approve')}
                                   </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="min-h-11"
-                                    disabled={approve.isPending}
-                                    onClick={() =>
-                                      act(
-                                        () =>
-                                          approve.mutateAsync({
-                                            documentId: d.id,
-                                            allowSender: true,
-                                            ...(supplierFor[d.id]
-                                              ? { supplierId: supplierFor[d.id] }
-                                              : {}),
-                                          }),
-                                        t('inbox.approved'),
-                                      )
-                                    }
-                                  >
-                                    {t('inbox.approveAndAllow')}
-                                  </Button>
+                                  {props.canList ? (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="min-h-11"
+                                      disabled={approve.isPending}
+                                      onClick={() =>
+                                        act(
+                                          () =>
+                                            approve.mutateAsync({
+                                              documentId: d.id,
+                                              allowSender: true,
+                                              ...(supplierFor[d.id]
+                                                ? { supplierId: supplierFor[d.id] }
+                                                : {}),
+                                            }),
+                                          t('inbox.approved'),
+                                        )
+                                      }
+                                    >
+                                      {t('inbox.approveAndAllow')}
+                                    </Button>
+                                  ) : null}
                                 </>
                               ) : null}
                               <Button
@@ -519,11 +528,11 @@ export function InboxClient(props: Props) {
                           ) : null}
                           {props.canManage && d.invoiceId && d.error && PAGE_QUESTIONS.includes(d.error) && d.questionOpen !== false ? (
                             <>
-                              {/* ONE primary action per question (T2). */}
+                              {/* The page's one filled button is at its top (AU-10). */}
                               {d.error === 'page_duplicate' ? (
                                 <Button
                                   size="sm"
-                                  variant="primary"
+                                  variant="secondary"
                                   className="min-h-11"
                                   disabled={resolvePage.isPending}
                                   onClick={() => setConfirmDup(d)}
@@ -534,7 +543,7 @@ export function InboxClient(props: Props) {
                                 <LinkButton
                                   href={`/dashboard/inbox/compare?invoice=${d.invoiceId}`}
                                   size="sm"
-                                  variant="primary"
+                                  variant="secondary"
                                   className="min-h-11"
                                 >
                                   {t('inbox.pageCompare')}
@@ -543,7 +552,7 @@ export function InboxClient(props: Props) {
                               {d.error === 'page_unreadable' ? (
                                 <Button
                                   size="sm"
-                                  variant="primary"
+                                  variant="secondary"
                                   className="min-h-11"
                                   disabled={resolvePage.isPending}
                                   onClick={() =>
@@ -561,7 +570,7 @@ export function InboxClient(props: Props) {
                               {d.error !== 'page_unreadable' && !COMPARE.includes(d.error) ? (
                                 <Button
                                   size="sm"
-                                  variant={d.error === 'page_duplicate' ? 'secondary' : 'primary'}
+                                  variant="secondary"
                                   className="min-h-11"
                                   disabled={resolvePage.isPending}
                                   onClick={() =>

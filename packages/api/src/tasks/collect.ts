@@ -21,6 +21,7 @@ import {
   invoiceLineTasks,
   orderTasks,
   payRunTasks,
+  supplierCheckTasks,
   vatTasks,
 } from './sources';
 import type { Task, TasksResult } from './types';
@@ -80,7 +81,12 @@ export async function collectTasks(ctx: MemberContext, opts: { now?: Date; only?
 
   const run: Record<SourceKey, () => Promise<Task[]>> = {
     // TODO(G-12a): awaitingDecision(ctx, { scope: 'mine' }) — the one-line swap; tasks-parity pins it.
-    decision: async () => decisionTasks(await approvalsRouter.createCaller(sub).queueSummary(), today),
+    // The same read says which lines a supplier asked to check together (common to the three finance roles).
+    decision: async () => {
+      const s = await approvalsRouter.createCaller(sub).queueSummary();
+      const checks = s.supplierChecks && (await on('recovery')) ? supplierCheckTasks(s.supplierChecks, today) : [];
+      return [...decisionTasks(s, today), ...checks];
+    },
     orders: async () => orderTasks(await suppliersRouter.createCaller(sub).list(), now, today),
     claims: async () => ((await on('recovery')) ? claimTasks(await recoveryRouter.createCaller(sub).list({ limit: MAX_CLAIMS }), now, today) : []),
     vat: async () => {

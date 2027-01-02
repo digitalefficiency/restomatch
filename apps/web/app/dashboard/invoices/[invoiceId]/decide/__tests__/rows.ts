@@ -56,6 +56,7 @@ const BASE: QueueRow = {
   reason: { ruleId: null, kind: 'other', blockPricePercent: null, bandAgorot: null },
   passedOn: null,
   routing: 'owner',
+  shared: false,
   since: new Date('2026-10-20T08:00:00.000Z'),
   claimBasis: 'excl',
 };

@@ -1,5 +1,6 @@
 import type { UserRole } from '@restomatch/db';
 import { daysBetween, israelDay, toAgorot } from '../rank';
+import type { SupplierChecks } from '../../recovery/answers';
 import type { Task } from '../types';
 import { claimFollowUps, deliverySummary, todayCutoffs, type ClaimLike, type ExpectationLike, type SupplierWithSchedule } from './rules';
 
@@ -21,6 +22,32 @@ export interface QueueSummaryLike {
   toDecide: { count: number; amountIls: number };
   toReview: { count: number };
   others: { count: number; amountIls: number; byRole: { role: string; count: number; amountIls: number }[] };
+}
+
+/**
+ * "נבדוק יחד": one task for the finance roles, with the supplier's words. It opens the desk on the
+ * supplier of the latest answer; there the answer itself and the next step wait.
+ */
+export function supplierCheckTasks(c: SupplierChecks, today: string): Task[] {
+  if (c.count <= 0) return [];
+  return [
+    {
+      type: 'supplier_disputed',
+      entityId: 'claims:supplierCheck',
+      title: 'supplierCheck',
+      ilsAgorot: null,
+      count: c.count,
+      blocking: 0,
+      tier: 'T2',
+      tone: 'warn',
+      due: null,
+      ageDays: ageOf(c.oldestAt, today),
+      verb: 'answer',
+      deepLink: c.supplierId ? `/dashboard/recovery?doc=${c.supplierId}` : '/dashboard/recovery',
+      scope: 'mine',
+      detail: { suppliers: c.suppliers, supplier: c.supplierName, supplierEn: c.supplierNameEn, words: c.words },
+    },
+  ];
 }
 
 export function decisionTasks(s: QueueSummaryLike, today: string): Task[] {
@@ -139,7 +166,7 @@ export function vatTasks(v: VatLike | null): Task[] {
       due,
       ageDays: null,
       verb: 'fix',
-      deepLink: v.rows.length === 1 ? `/dashboard/invoices/${v.rows[0]!.invoiceId}` : '/dashboard#vat-at-risk',
+      deepLink: v.rows.length === 1 ? `/dashboard/invoices/${v.rows[0]!.invoiceId}` : '/dashboard/close?open=vat',
       scope: 'mine',
       detail: { daysLeft: Math.max(0, days) },
     },
