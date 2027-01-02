@@ -310,7 +310,6 @@ export const en: Shape<typeof he> = {
   intakeSettings: {
     title: 'Intake addresses and approved senders',
     subtitle: 'Where invoices come in from, and who goes straight to reading.',
-    back: 'Back to incoming invoices',
   },
   docType: {
     label: 'Document type',

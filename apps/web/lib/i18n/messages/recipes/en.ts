@@ -4,7 +4,6 @@ import type { he } from './he';
 export const en: Shape<typeof he> = {
   title: 'Food cost',
   subtitle: 'What every dish costs at the prices you actually paid.',
-  breadcrumb: 'Food cost',
   tabs: {
     dishes: 'Dishes',
     changes: 'What changed this month',

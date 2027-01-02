@@ -101,7 +101,6 @@ export const he = {
     sat: 'שבת',
   },
   detail: {
-    breadcrumb: 'ספקים',
     inactive: 'לא פעיל',
     leakLabel: 'מחירים שעלו · 30 יום',
     vat: 'מע״מ {rate}',

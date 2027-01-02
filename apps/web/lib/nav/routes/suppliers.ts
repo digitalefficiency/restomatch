@@ -22,12 +22,13 @@ export const routes: RouteDef[] = [
     path: '/dashboard/suppliers/ledger',
     group: 'money',
     rank: 60,
+    parent: 'suppliers',
     roles: ['owner', 'manager', 'bookkeeper'],
     features: ['supplierLedger'],
     nav: 'item',
     aliases: ['כרטסת', 'כרט', 'הנה״ח', 'ledger'],
   },
-  { key: 'supplierDetail', path: '/dashboard/suppliers/[id]', group: 'procure', parent: 'suppliers', nav: 'detail' },
+  { key: 'supplierDetail', path: '/dashboard/suppliers/[id]', group: 'procure', parent: 'suppliers', named: true, nav: 'detail' },
   {
     // The old address of the printed card: it leads to the meeting page (AU-22).
     key: 'supplierLeakCard',

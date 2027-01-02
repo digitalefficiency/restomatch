@@ -113,7 +113,8 @@ export interface ListHeadProps {
 export function ListHead({ monthOffset, monthLabel, fellBack, pending, hrefOf, onMonth, search }: ListHeadProps) {
   const t = useT(invoices);
   return (
-    <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+    // The arrows beside the name are taller than it: the row starts above, and the name stands where every page's does.
+    <div className="-mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-2 lg:-mt-0.5">
       <h1 tabIndex={-1} className="text-title-lg text-fg focus:outline-none">
         {t('register.title')}
       </h1>

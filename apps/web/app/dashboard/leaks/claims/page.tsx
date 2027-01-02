@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { formatIls } from '@/lib/money';
@@ -8,7 +7,7 @@ import { getLocale, getT } from '@/lib/i18n/server';
 import { leaks as leaksNs } from '@/lib/i18n/messages/leaks';
 import { recovery as recoveryNs } from '@/lib/i18n/messages/recovery';
 import { activeMembershipOf } from '@/lib/activeRestaurant';
-import { EmptyState, LinkButton, PrintButton, StatusChip } from '@/lib/components';
+import { Breadcrumbs, EmptyState, LinkButton, PrintButton, StatusChip } from '@/lib/components';
 import { displayName } from '../../approvals/vocab';
 import { DeferredProvider } from '../../recovery/deferred';
 import { takeBackable } from '../../recovery/handoff';
@@ -99,13 +98,7 @@ export default async function ClaimsPage({ searchParams }: { searchParams: Promi
   return (
     <div className="w-full max-w-3xl">
       <div className="print:hidden">
-        <Link
-          href={`/dashboard/leaks/breakdown${monthQuery}`}
-          className="touch-target -ms-1 mb-1 inline-flex items-center gap-1 rounded-control px-1 py-1 text-sub text-fg-secondary hover:text-fg"
-        >
-          <ChevronRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
-          {t('breakdown.title')}
-        </Link>
+        <Breadcrumbs up={`/dashboard/leaks/breakdown${monthQuery}`} />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-title-lg text-fg">{t('claims.title')}</h1>

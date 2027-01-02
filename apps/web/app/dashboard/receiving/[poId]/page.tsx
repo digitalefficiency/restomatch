@@ -145,9 +145,10 @@ export default async function ReceivingPoPage({
   return (
     <div>
       {pwa && restaurantId && userId && role ? <ReceiverPwa restaurantId={restaurantId} userId={userId} role={role} /> : null}
+      {/* At a desk the way back is the top bar's (`listHref`). */}
       <Link
         href={deliveriesHref(role)}
-        className="mb-2 inline-flex min-h-12 items-center gap-1.5 text-base text-muted transition-colors hover:text-ink"
+        className="mb-2 inline-flex min-h-12 items-center gap-1.5 text-base text-muted transition-colors hover:text-ink lg:hidden"
       >
         <ArrowRight className="h-4 w-4 ltr:-scale-x-100" aria-hidden="true" />
         {t('po.backToList')}

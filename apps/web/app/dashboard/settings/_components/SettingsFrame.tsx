@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import type { UserRole } from '@restomatch/db';
-import { cn, useAnnounce } from '@/lib/components';
+import { Tabs, cn, useAnnounce } from '@/lib/components';
 import { matchesHe } from '@/lib/components/palette/normalizeHe';
 import { useT } from '@/lib/i18n/client';
 import { settings } from '@/lib/i18n/messages/settings';
@@ -134,7 +134,7 @@ function useArrivalHighlight(): (id: string) => void {
 /**
  * The settings frame (SPEC §10.5, reference #ex4): the page title, a field that
  * finds any setting, the sections in two groups ("אני", "המסעדה") and the open
- * section beside them. On a phone the sections become a row of chips above the
+ * section beside them. On a phone the sections become a row of tabs above the
  * open section and settings that do nothing there are not offered.
  */
 export function SettingsFrame({
@@ -208,6 +208,19 @@ export function SettingsFrame({
     });
   }, [q, role, coarse, narrow, phone, tt]);
 
+  /** A section's name, with a dot while it holds a draft. */
+  const nameOf = (id: SectionId) => (
+    <>
+      <span className="min-w-0 flex-1 truncate">{tt(sectionById(id).titleKey)}</span>
+      {dirty.has(id) ? (
+        <>
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-pill bg-info forced-color-adjust-none" />
+          <span className="sr-only">, {t('frame.unsavedSr')}</span>
+        </>
+      ) : null}
+    </>
+  );
+
   // One announcement once the typing rests (the list itself is not a live region: it would re-read every link).
   const resultCount = results?.length ?? null;
   useEffect(() => {
@@ -220,7 +233,7 @@ export function SettingsFrame({
     <SessionProvider value={session}>
       <h1 className="mb-6 text-title-lg text-ink">{t('title')}</h1>
       <div className="grid gap-6 lg:grid-cols-[theme(spacing.56)_minmax(0,1fr)] lg:gap-8">
-        <nav aria-label={t('frame.sectionsAria')} className="min-w-0">
+        <div className="min-w-0">
           <label className="mb-2 flex h-11 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-subtle ring-1 ring-inset ring-line-strong focus-within:ring-2 focus-within:ring-focus lg:h-9">
             <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="sr-only">{t('frame.searchAria')}</span>
@@ -268,49 +281,46 @@ export function SettingsFrame({
               )}
             </div>
           ) : (
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5 lg:block lg:overflow-visible lg:pb-0">
-              {groups.map(({ g, items }) => (
-                <div key={g} className="contents lg:block">
-                  <p className="hidden px-2.5 pb-1 pt-3.5 text-caption font-semibold text-subtle lg:block">
-                    {t(`frame.groups.${g}` as 'frame.groups.me')}
-                  </p>
-                  <ul className="contents lg:block lg:space-y-0.5">
-                    {items.map((s) => {
-                      const isCurrent = s.id === current;
-                      const unsaved = dirty.has(s.id);
-                      return (
-                        <li key={s.id} className="shrink-0 lg:shrink">
+            <>
+              <Tabs
+                label={t('frame.sectionsAria')}
+                className="lg:hidden"
+                items={sections.map((s) => ({
+                  href: s.href,
+                  label: <span className="inline-flex items-center gap-2">{nameOf(s.id)}</span>,
+                  current: s.id === current,
+                }))}
+              />
+              <nav aria-label={t('frame.sectionsAria')} className="hidden lg:block">
+                {groups.map(({ g, items }) => (
+                  <div key={g}>
+                    <p className="px-2.5 pb-1 pt-3.5 text-caption font-semibold text-subtle">
+                      {t(`frame.groups.${g}` as 'frame.groups.me')}
+                    </p>
+                    <ul className="space-y-0.5">
+                      {items.map((s) => (
+                        <li key={s.id}>
                           <Link
                             href={s.href}
-                            aria-current={isCurrent ? 'page' : undefined}
+                            aria-current={s.id === current ? 'page' : undefined}
                             className={cn(
-                              'relative flex min-h-11 items-center gap-2 whitespace-nowrap rounded-pill px-3.5 text-body-sm font-medium ring-1 ring-inset ring-line-strong transition-colors duration-micro',
-                              'lg:min-h-8 lg:rounded-control lg:px-2.5 lg:ring-0',
-                              isCurrent
-                                ? 'bg-ink text-on-bold lg:bg-surface-2 lg:font-semibold lg:text-ink lg:before:absolute lg:before:inset-y-2 lg:before:start-0 lg:before:w-0.5 lg:before:rounded-pill lg:before:bg-primary'
+                              'relative flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-body-sm font-medium transition-colors duration-micro',
+                              s.id === current
+                                ? 'bg-surface-2 font-semibold text-ink before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-pill before:bg-primary'
                                 : 'text-muted hover:bg-surface-2 hover:text-ink',
                             )}
                           >
-                            <span className="min-w-0 flex-1 truncate">{tt(s.titleKey)}</span>
-                            {unsaved ? (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="size-2 shrink-0 rounded-pill bg-info forced-color-adjust-none"
-                                />
-                                <span className="sr-only">, {t('frame.unsavedSr')}</span>
-                              </>
-                            ) : null}
+                            {nameOf(s.id)}
                           </Link>
                         </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </nav>
+            </>
           )}
-        </nav>
+        </div>
         <div className="min-w-0" id="settings-section">
           {children}
         </div>

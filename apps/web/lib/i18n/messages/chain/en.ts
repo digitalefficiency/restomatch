@@ -146,7 +146,6 @@ export const en: Shape<typeof he> = {
     title: 'All branches',
     subtitle: 'One row per branch, with a total row that equals the chain numbers.',
     open: 'All branches',
-    back: 'Back to the chain overview',
     scopeLabel: 'Showing',
     scopeAll: 'All branches',
     cols: {
