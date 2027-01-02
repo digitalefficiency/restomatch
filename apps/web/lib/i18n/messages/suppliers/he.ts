@@ -272,8 +272,6 @@ export const he = {
     phoneMonthSpend: 'רכש החודש',
     phoneLeak: 'דליפה ב-90 יום',
     phoneOpen: 'פתוח לבקשה',
-    /** Heard before them by a screen reader. */
-    phoneFacts: 'פרטים',
     leak: 'דליפה (90 יום)',
     open: 'פתוח לבקשה',
     nextDelivery: 'משלוח הבא',

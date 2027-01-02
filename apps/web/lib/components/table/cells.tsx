@@ -7,32 +7,22 @@ import { formatNumber } from '@/lib/i18n/format';
 import { formatIls } from '@/lib/money';
 import { cn } from '../cn';
 import { splitMoney } from '../money/format';
+import { NUM_ALIGN, isCellState, moneyHeader } from './align';
 import { deskCopy } from './copy';
-import type { CellState } from './types';
+import type { CellState, ColumnDef } from './types';
 
 /**
- * Number and money cells. Numbers align **physically right in both locales**
- * (RUBRIC R-1, B4) — `text-right` is the physical side in Tailwind 3, so a
- * logical-property sweep must never turn it into `text-end`. ₪ sits in the
+ * Number and money cells. Their side is `NUM_ALIGN` (align.ts). ₪ sits in the
  * column header ("סכום (₪)"), each column has one fixed precision, and the
  * exact ₪ (via `formatIls`) is in the `title` (B3d). The cell keeps the
  * page's direction, so a Hebrew screen reader reads it naturally.
  */
 
-export const NUM_ALIGN = 'text-right tabular-nums lining-nums';
+export { NUM_ALIGN, isCellState, moneyHeader };
 
 /** Fixed-decimal figure for a ₪ column whose ₪ is in the header. */
 export function formatMoneyFigure(agorot: number, decimals: number, locale: Locale): string {
   return formatNumber(agorot / 100, locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-/** The header label of a money column: "סכום (₪)". */
-export function moneyHeader(header: string): string {
-  return header.includes('₪') ? header : `${header} (₪)`;
-}
-
-export function isCellState(v: unknown): v is CellState {
-  return v === 'na' || v === 'pending' || v === 'unavailable';
 }
 
 export function CellStateView({ state, onRetry }: { state: CellState; onRetry?: () => void }) {
@@ -101,4 +91,18 @@ export function NumCell({ className, ...props }: NumCellProps) {
       <NumValue {...props} />
     </td>
   );
+}
+
+/**
+ * A column's value where it stands beside its name (a phone's card, the line under a row's name): the ₪ is with the digits,
+ * because there is no header to carry it. `null` when the row has nothing to say there.
+ */
+export function namedValue<Row>(c: ColumnDef<Row>, row: Row, locale: Locale): React.ReactNode {
+  const written = (c.mobileCell ?? c.cell)?.(row);
+  const v = written === undefined ? c.value?.(row) : written;
+  if (v == null || v === false || v === '' || v === 'na') return null;
+  if (isCellState(v)) return <CellStateView state={v} />;
+  if (written !== undefined || typeof v !== 'number') return v;
+  if (c.kind === 'money') return <bdi>{formatIls(v / 100, { maximumFractionDigits: c.decimals ?? 2, locale })}</bdi>;
+  return <NumValue value={v} kind="number" decimals={c.decimals} />;
 }

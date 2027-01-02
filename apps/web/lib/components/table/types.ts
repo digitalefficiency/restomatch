@@ -33,8 +33,18 @@ export interface ColumnDef<Row> {
   width?: string;
   /** Plain text for the CSV export; defaults to `value`. */
   exportValue?: (row: Row) => string | number | null | undefined;
-  /** Hide in MobileCardList (line 1 shows identity + the first money column). */
+  /**
+   * The value on a phone's card. `primary`: at the end of the first line, where it is seen first; when no column asks for
+   * that place, the first money column without a `mobile` of its own has it. `hidden`: the card already says it elsewhere.
+   * Every other value stands beside its name.
+   */
   mobile?: 'primary' | 'secondary' | 'hidden';
+  /** The name of the value where no header row explains it; defaults to `header`. */
+  mobileHeader?: string;
+  /** The value where it stands beside its name; defaults to `cell`. */
+  mobileCell?: (row: Row) => React.ReactNode | CellState;
+  /** While the table is wider than its box, the value stands under the row's name instead of in a column of its own. */
+  fold?: boolean;
 }
 
 export interface SortSpec {

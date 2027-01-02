@@ -50,8 +50,6 @@ const SCREENS: Screen[] = [
   { name: 'integrations', path: () => '/dashboard/integrations' },
 ];
 
-test.describe.configure({ mode: 'serial' });
-
 test.beforeAll(async () => {
   const sql = e2eSql();
   try {
@@ -177,17 +175,17 @@ function readScreen() {
     return { w: reach(-1, 0) + reach(1, 0) + 1, h: reach(0, -1) + reach(0, 1) + 1 };
   };
   const small = [...main.querySelectorAll<HTMLElement>(SEL)].filter(shown).flatMap((el) => {
-    let a = area(el);
-    if (!a) {
-      el.scrollIntoView({ block: 'center', inline: 'nearest' });
-      a = area(el);
-    }
-    const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || el.tagName.toLowerCase();
-    if (!a) return [`${name}: covered by something else`];
     // One pixel is lost to rounding when a box starts between two pixels.
-    return a.w < 43 || a.h < 43 ? [`${name}: ${a.w} by ${a.h}`] : [];
+    const enough = (a: ReturnType<typeof area>) => a !== null && a.w >= 43 && a.h >= 43;
+    if (enough(area(el))) return [];
+    // It may stand at the edge of the screen or under a bar: bring it to the middle and look again. `instant`, because
+    // the app scrolls smoothly and the page would still be on its way.
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const a = area(el);
+    const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || el.tagName.toLowerCase();
+    return enough(a) ? [] : [a ? `${name}: ${a.w} by ${a.h}` : `${name}: covered by something else`];
   });
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: 'instant' });
 
   const doc = document.documentElement;
   const end = Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);

@@ -10,18 +10,18 @@ import { cn } from '../cn';
 import { Skeleton } from '../Skeleton';
 import { Peek } from '../desk/Peek';
 import { deskKeyOf, moveIndex } from '../desk/keys';
-import { useMediaQuery } from '../desk/useMediaQuery';
 import { BatchBar } from './BatchBar';
-import { CellStateView, NUM_ALIGN, NumValue, isCellState, moneyHeader } from './cells';
+import { CellStateView, NUM_ALIGN, NumValue, isCellState, moneyHeader, namedValue } from './cells';
 import { deskCopy } from './copy';
 import { buildExportCsv, downloadText, exportTable, type ExportMeta } from './exportCsv';
 import { ColumnsMenu, DensityMenu, ExportMenu } from './menus';
-import { MobileCardList } from './MobileCardList';
+import { MobileCardList, cardColumns } from './MobileCardList';
 import { pageWindow } from './paging';
 import { ToolbarPopover } from './Popover';
 import { DEFAULT_BULK_CAP_AGOROT, afterBatch, batchActionState, sumDisplay, disabledReason, isHeldBack, selectAllIds, summarize, toggleId } from './selection';
 import { ariaSortOf, nextSort, sortRows } from './sort';
 import type { BatchAction, ColumnDef, Density, Selectability, SortSpec, TableTotals } from './types';
+import { useFold, useTableForm } from './useTableForm';
 import { useScrollMemory, useTableUrlState } from './useTableUrlState';
 
 export interface RowAction {
@@ -77,6 +77,9 @@ const ROW_H: Record<Density, string> = {
 };
 // A coarse pointer never gets rows below the touch height (B6), whatever the density.
 const COARSE = '[@media(pointer:coarse)]:h-[var(--row-touch,56px)]';
+// Until the table is measured (the first HTML), the width of the screen says where the folded columns stand.
+const NARROW_HIDDEN = 'max-[1099px]:hidden';
+const WIDE_HIDDEN = 'min-[1100px]:hidden';
 // Cell padding comes from the density token (--cell-px, set by data-density on the table): no local values.
 const SELECT_W = 'w-10 min-w-10';
 // Row rail on the inline-start edge: 3 px tone for T2 queue rows, 2 px for the active/selected row.
@@ -102,6 +105,8 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outl
  *   above the cap; the bar shows count + Σ₪ (R-12). Actions get eligible rows only.
  * - J/K/↓/↑ (by `KeyboardEvent.code`), Space peek, X select, Enter open, Esc clear —
  *   only while focus is inside the table body.
+ * - Wider than its box (a tablet, English, large sums): the columns marked `fold` stand under the row's name, with
+ *   their sort buttons in its header.
  * - Below 768 px the same columns render as a MobileCardList.
  */
 export function DataTable<Row>(props: DataTableProps<Row>) {
@@ -135,7 +140,8 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   const locale = useLocale();
   const copy = deskCopy(locale);
   const [state, update] = useTableUrlState();
-  const mobile = useMediaQuery('(max-width: 767px)', false);
+  const form = useTableForm();
+  const mobile = form === 'cards';
   const scroller = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLTableSectionElement>(null);
   const captionId = useId();
@@ -171,6 +177,12 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
   const batchMode = summary.count > 0;
   const activeIndex = state.sel ? pageRows.findIndex((r) => rowKey(r) === state.sel) : -1;
   const peekRow = peek && state.peek ? rows.find((r) => rowKey(r) === state.peek) : undefined;
+
+  const folds = useMemo(() => visible.filter((c) => c.fold && !c.identity), [visible]);
+  const fold = useFold(scroller, !mobile && folds.length > 0, `${visibleKey}|${density}|${locale}`, pageRows);
+  const isFolded = fold === 'folded' || fold === 'tight';
+  /** The columns that have a place of their own. */
+  const placed = useMemo(() => (isFolded ? visible.filter((c) => !folds.includes(c)) : visible), [isFolded, visible, folds]);
 
   useScrollMemory(scroller, id, status === 'ready' && !mobile);
 
@@ -309,37 +321,59 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     }
   };
 
-  const headerCell = (c: ColumnDef<Row>) => {
-    const sortable = c.sortable !== false && !!c.value;
-    const aria = ariaSortOf(sort, c.id);
+  /** `inName`: the button of a folded column, which stands in the header of the row's name beside others. */
+  const headerLabel = (c: ColumnDef<Row>, inName = false) => {
     const label = c.kind === 'money' ? moneyHeader(c.header) : c.header;
+    if (c.sortable === false || !c.value) return inName ? null : label;
     const num = c.kind === 'money' || c.kind === 'number';
+    const aria = ariaSortOf(sort, c.id);
     const Arrow = aria === 'descending' ? ArrowDown : aria === 'ascending' ? ArrowUp : ChevronsUpDown;
+    return (
+      <button
+        key={c.id}
+        type="button"
+        onClick={() => update({ sort: nextSort(sort, c), page: state.page > 1 ? 1 : state.page })}
+        aria-pressed={inName ? aria !== undefined : undefined}
+        className={cn(
+          'inline-flex items-center gap-1 rounded hover:text-ink',
+          FOCUS,
+          num && !inName && 'flex-row-reverse text-right',
+          aria && 'text-ink',
+          inName && fold === 'guess' && WIDE_HIDDEN,
+        )}
+        title={copy.sortBy(c.header)}
+      >
+        {label}
+        <Arrow aria-hidden className={cn('h-3.5 w-3.5 shrink-0', !aria && 'opacity-40')} />
+      </button>
+    );
+  };
+
+  const headerCell = (c: ColumnDef<Row>) => {
+    const num = c.kind === 'money' || c.kind === 'number';
+    const inName = c.identity && fold !== 'open' ? folds : [];
     return (
       <th
         key={c.id}
         scope="col"
-        aria-sort={aria}
+        aria-sort={ariaSortOf(sort, c.id) ?? (isFolded && inName.some((f) => f.id === sort.id) ? ariaSortOf(sort, sort.id) : undefined)}
         data-col={c.id}
         className={cn(
           'sticky top-0 z-20 whitespace-nowrap border-b border-line bg-surface px-[var(--cell-px,16px)] text-caption font-medium text-fg-tertiary',
           num ? 'text-right' : 'text-start',
+          num && fold === 'tight' && 'whitespace-normal',
           c.identity && cn('z-30 start-0', selectable && 'start-10'),
+          c.fold && fold === 'guess' && NARROW_HIDDEN,
           c.width,
         )}
       >
-        {sortable ? (
-          <button
-            type="button"
-            onClick={() => update({ sort: nextSort(sort, c), page: state.page > 1 ? 1 : state.page })}
-            className={cn('inline-flex items-center gap-1 rounded hover:text-ink', FOCUS, num && 'flex-row-reverse', aria && 'text-ink')}
-            title={copy.sortBy(c.header)}
-          >
-            {label}
-            <Arrow aria-hidden className={cn('h-3.5 w-3.5', !aria && 'opacity-40')} />
-          </button>
+        {inName.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-3">
+            {headerLabel(c)}
+            {inName.map((f) => headerLabel(f, true))}
+          </div>
         ) : (
-          label
+          headerLabel(c)
         )}
       </th>
     );
@@ -351,13 +385,14 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     if (num && custom === undefined) {
       const v = c.value?.(row);
       return (
-        <td key={c.id} className={cn(NUM_ALIGN, 'whitespace-nowrap px-[var(--cell-px,16px)]', c.width, rail)}>
+        <td key={c.id} className={cn(NUM_ALIGN, 'whitespace-nowrap px-[var(--cell-px,16px)]', c.fold && fold === 'guess' && NARROW_HIDDEN, c.width, rail)}>
           <NumValue value={typeof v === 'number' ? v : null} kind={c.kind === 'money' ? 'money' : 'number'} decimals={c.decimals} onRetry={onRetry} />
         </td>
       );
     }
     const content = custom === undefined ? String(c.value?.(row) ?? '') : custom;
     const reason = c.identity && selectable ? disabledReason(rules, row) : null;
+    const under = c.identity && fold !== 'open' ? folds.map((f) => ({ f, value: namedValue(f, row, locale) })).filter((x) => x.value !== null) : [];
     return (
       <td
         key={c.id}
@@ -369,6 +404,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           c.identity
             ? cn('sticky z-10 start-0 min-w-[200px] max-w-[320px] bg-inherit', selectable && 'start-10')
             : 'whitespace-nowrap',
+          c.fold && fold === 'guess' && NARROW_HIDDEN,
           c.width,
           rail,
         )}
@@ -376,7 +412,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         {isCellState(content) ? (
           <CellStateView state={content} onRetry={onRetry} />
         ) : c.identity ? (
-          <div className="flex flex-wrap items-center gap-x-2">
+          <div className={cn('flex flex-wrap items-center gap-x-2', under.length > 0 && (density === 'compact' ? 'py-1' : 'py-2'))}>
             {/* Wraps to 2 lines before it truncates; a compact row has room for one. */}
             <span
               className={cn('break-words font-medium text-ink', density === 'compact' ? 'line-clamp-1' : 'line-clamp-2')}
@@ -390,6 +426,15 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                 {reason}
               </span>
             ) : null}
+            {under.length > 0 ? (
+              <span className={cn('flex basis-full flex-wrap gap-x-3 text-xs font-normal tabular-nums text-muted', fold === 'guess' && WIDE_HIDDEN)}>
+                {under.map(({ f, value }) => (
+                  <span key={f.id} data-fact={f.id}>
+                    {f.mobileHeader ?? f.header}: <span className="text-ink">{value}</span>
+                  </span>
+                ))}
+              </span>
+            ) : null}
           </div>
         ) : (
           content
@@ -398,7 +443,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     );
   };
 
-  const colCount = visible.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
+  const colCount = placed.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0);
 
   const toolbarRow = batchMode ? (
     <BatchBar
@@ -430,7 +475,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     <div className="flex min-h-10 flex-wrap items-end gap-2">
       <div className="min-w-0 flex-1">{toolbar}</div>
       {!mobile ? (
-        <div className="flex items-center gap-2 pb-1">
+        <div className={cn('flex items-center gap-2 pb-1', form === 'both' && 'max-md:hidden')}>
           <DensityMenu value={density} onChange={(d) => update({ density: d === baseDensity ? null : d })} />
           <ColumnsMenu columns={columns} visible={visibleIds} onChange={(cols) => update({ cols })} />
           <ExportMenu onCsv={exportCsv} />
@@ -533,7 +578,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                 </label>
               </td>
             ) : null}
-            {visible.map((c, ci) => bodyCell(c, row, !selectable && ci === 0 ? rail : undefined))}
+            {placed.map((c, ci) => bodyCell(c, row, !selectable && ci === 0 ? rail : undefined))}
             {rowActions ? (
               <td className="sticky end-0 z-10 w-px whitespace-nowrap bg-inherit px-2">
                 <div className={cn('flex items-center justify-end gap-1', 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100', active && 'opacity-100')}>
@@ -581,31 +626,40 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `peek` content and the row helpers are derived from these
-    [pageRows, visible, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek],
+    [pageRows, placed, folds, fold, density, selected, state.sel, batchMode, rules, rowActions, rowTone, columns, captionId, onRetry, activeIndex, hasPeek],
   );
 
-  if (mobile) {
+  const openCard = onOpen ?? (peek ? (row: Row) => update({ sel: rowKey(row), peek: rowKey(row) }) : undefined);
+  const cards = (
+    <MobileCardList
+      rows={pageRows}
+      columns={cardColumns(columns, state.cols ?? undefined)}
+      rowKey={rowKey}
+      status={status}
+      onRetry={onRetry}
+      filtered={filtered}
+      onClearFilters={onClearFilters}
+      emptyAction={emptyAction}
+      rowActions={rowActions}
+      onOpen={openCard}
+      caption={caption}
+    />
+  );
+  const end = (
+    <>
+      {status === 'ready' && sorted.length > 0 ? footer : null}
+      {peekPanel}
+    </>
+  );
+
+  if (mobile)
     return (
       <div className={cn('space-y-3', className)} data-table={id}>
         {toolbarRow}
-        <MobileCardList
-          rows={pageRows}
-          columns={visible}
-          rowKey={rowKey}
-          status={status}
-          onRetry={onRetry}
-          filtered={filtered}
-          onClearFilters={onClearFilters}
-          emptyAction={emptyAction}
-          rowActions={rowActions}
-          onOpen={(r) => (onOpen ? onOpen(r) : peek ? update({ sel: rowKey(r), peek: rowKey(r) }) : undefined)}
-          caption={caption}
-        />
-        {status === 'ready' && sorted.length > 0 ? footer : null}
-        {peekPanel}
+        {cards}
+        {end}
       </div>
     );
-  }
 
   let bodyRows: React.ReactNode;
   if (status === 'loading') {
@@ -654,7 +708,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
     bodyRows = dataRows;
   }
 
-  const totalsCol = totals ? visible.find((c) => c.id === totals.columnId) : undefined;
+  const totalsCol = totals ? placed.find((c) => c.id === totals.columnId) : undefined;
 
   return (
     <div className={cn('space-y-3', className)} data-table={id}>
@@ -664,7 +718,10 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
         // Rows and cells sit in a scroll container: the global focus outline is drawn inside them (DS3-00 hook).
         data-focus="inset"
         // `relative`: the screen-reader texts inside are absolute. Unframed, they held the page open far below a long table.
-        className="relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface"
+        className={cn(
+          'relative max-h-[min(72dvh,900px)] overflow-auto rounded-card border border-line-rule bg-surface',
+          form === 'both' && 'hidden md:block print:block',
+        )}
         data-table-scroll=""
       >
         <table
@@ -703,7 +760,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                   </label>
                 </th>
               ) : null}
-              {visible.map(headerCell)}
+              {placed.map(headerCell)}
               {rowActions ? (
                 <th scope="col" className="sticky end-0 top-0 z-30 border-b border-line bg-surface px-2">
                   <span className="sr-only">{copy.actions}</span>
@@ -718,7 +775,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
             <tfoot>
               <tr className={cn(ROW_H[density], COARSE, 'font-semibold text-ink')} data-totals="">
                 {selectable ? <td className={cn('sticky bottom-0 start-0 z-30 border-t-4 border-double border-fg bg-surface', SELECT_W)} /> : null}
-                {visible.map((c, i) =>
+                {placed.map((c, i) =>
                   c.id === totals.columnId ? (
                     <td key={c.id} data-totals-cell="" className={cn(NUM_ALIGN, 'sticky bottom-0 z-20 whitespace-nowrap border-t-4 border-double border-fg bg-surface px-[var(--cell-px,16px)]')}>
                       <NumValue value={totals.sumAgorot} kind="money" decimals={c.decimals} />
@@ -729,6 +786,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                       className={cn(
                         'sticky bottom-0 z-20 whitespace-nowrap border-t-4 border-double border-fg bg-surface px-[var(--cell-px,16px)] tabular-nums',
                         c.identity && cn('z-30 start-0', selectable && 'start-10'),
+                        c.fold && fold === 'guess' && NARROW_HIDDEN,
                       )}
                     >
                       {i === 0 ? copy.totals(totals.count) : null}
@@ -744,8 +802,8 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
           {copy.keysHint}
         </p>
       </div>
-      {status === 'ready' && sorted.length > 0 ? footer : null}
-      {peekPanel}
+      {form === 'both' ? <div className="md:hidden print:hidden">{cards}</div> : null}
+      {end}
     </div>
   );
 }
