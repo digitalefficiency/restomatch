@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 14:40 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 14:35 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -26,19 +26,24 @@ What is left, in this order:
    browser job, compared by name, and then the merge.
 2. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
    branches** `claude/ui-1-small-repairs`, `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head`
-   and `claude/ui-5-loading-dishes-empty`. They change the decision bar, the tabs, the page heads and the number cards, so a
-   picture taken before them would be old at once. Each video needs the owner's approval, and so does every changed text.
+   and `claude/ui-5-loading-dishes-empty`, **and after packages 12, 13 and 6 of the same round.** They change the decision bar, the
+   tabs, the page heads and the number cards (1 to 5), the steps around the counting screen (12), the approvals desk and the queue
+   on a phone (13) and the monthly report (6), so a picture taken before them would be old at once. The coordinating session
+   writes one line when 1 to 5, 12 and 13 are in `main`, and a second one after 6. The pictures go in together, so they wait for
+   the second line, and the film stays until then. Each video needs the owner's approval, and so does every changed text.
    - **The still picture is new.** On 2 January, 13:40 UTC, the owner approved it in the chat of the coordinating session: the
      home page shows a still picture of a real screen instead of the film, until there is a new film.
    - **The 60-second film behind "צפו ב-60 שניות" goes too.** Looked at frame by frame on 2 January, in both languages: sums in
      red, gold and orange, digits that spin up to the number and count once more near the end, a red line on the edge of cards,
      and the screens of November, with a menu on top. Its ₪ stands on the left, as it should; in the two Hebrew loops it is on the
-     right inside the screen. The share, 1.5%, is in the film as it is in the site's own sample month.
+     right inside the screen. The share, 1.5%, is in the film as it is in the site's own sample month, and it stays in all four
+     public places: it is labelled as an example, never a target (the head of `landing/he.ts`). The rule of `docs/ux/ds3` is for
+     the product's own screens.
    - **Rehearsed on 2 January**, on a build of `b0950b4d` with #444 and on a local database that holds the site's sample month as
      a real month in the product: 150,000 purchases, 2,250 leak, 35 invoices checked, 13 with a gap. The pictures fit their places
      in both languages: `img/05-home-still-he.jpg`, `img/05-features-pictures-he.jpg` (changed in the browser only). The tools, the
-     steps and the table "which picture where" are in `page/sample/README.md`. The real pictures are taken again after the five
-     branches, and the owner sees them before they go in.
+     steps and the table "which picture where" are in `page/sample/README.md`. The real pictures are taken again when the
+     second line arrives, and the owner sees them before they go in.
    - **Where:** `apps/web/lib/heroMedia.ts` (every file is pinned by its SHA-256 in `APPROVED_MEDIA_FILES`; `promoVideo: null`
      already hides the button and shows the link to the demo on every width; `available: false` shows the moving drawing
      `HeroMatch`, so the still picture needs a branch of its own), `apps/web/app/page.tsx` (two preloads, the button, the film),
@@ -634,6 +639,10 @@ the cookie row under the side menu, the five tabs of "עלות מנה" that were
 marked "תצוגה" on the page "התראות", the filled green button on every invoice of `leaks/breakdown`, and "מוקד הבקרה של הכסף" at the
 foot of the monthly PDF. The taps that are not caught: see "Where it stands".
 
+- **The next two wait for the owner's answer** (asked here on 2 January, 14:24 UTC, together with the two titles in the plural). The
+  coordinating session checked both causes in the code. After a yes they are one small request from `main`, with a test each: the
+  label is gone within a second after the last row is saved, and still stands while a row really waits. The request says that
+  `reports/monthly/page.tsx` is reserved for package 6, which opens only after it.
 - **On the counting screen the label "⟳ 1 ממתין" stays although everything is saved** (found on 2 January, on `main` since
   November). One counted line is saved on the server after 0.3 seconds. Right then the label appears, and more than a minute
   later it is still there, until the person leaves the screen. Nothing waits: the queue on the phone is empty. It floats over the
@@ -649,6 +658,7 @@ foot of the monthly PDF. The taps that are not caught: see "Where it stands".
   invoice line" on the approvals desk. The catalogue has the English names, and the list of the desk shows them. `invoices.detail`
   (`packages/api/src/routers/invoices.ts:809`) sends one name only.
 - On a phone the line that says with whom a gap is ("אצלכם יומיים, כי…") leaves its icon alone on a row above it (approvals desk).
+  Already in the work of package 13 of the coordinating session.
 - English counts without a plural: "Ordered 9 bunch", "20 unit" (the counting screen).
 - The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
   and one Esc closes two of them (#409).

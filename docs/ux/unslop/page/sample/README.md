@@ -37,7 +37,8 @@ commit it under `apps/`.
 ## Which picture where
 
 Tried in the browser on 2 January 2027 on a build of `b0950b4d` with #444 (`../../img/05-home-still-he.jpg`,
-`../../img/05-features-pictures-he.jpg`). The real ones are taken again after the five design branches are in `main`.
+`../../img/05-features-pictures-he.jpg`). The real ones are taken again when the
+design packages are in `main` (`WORKPLAN.md`, point 2).
 
 | Picture | Place | Cut |
 | --- | --- | --- |
