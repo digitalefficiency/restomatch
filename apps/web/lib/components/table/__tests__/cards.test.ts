@@ -145,7 +145,7 @@ describe('PlainTable', () => {
 
   it('a row that asks for a look is amber in the table and on its card, and no other row is', () => {
     const out = plain({ flagged: (d) => d.id === 'a' });
-    const amber = (s: string) => [...s.matchAll(/<(?:tr|li)[^>]*data-row-id="([^"]+)"[^>]*>/g)].filter((m) => m[0].includes('bg-warn-subtle')).map((m) => m[1]);
+    const amber = (s: string) => [...s.matchAll(/<(?:tr|li)[^>]*data-row-id="([^"]+)"[^>]*>/g)].filter((m) => m[0].includes('var(--c-warn)')).map((m) => m[1]);
     expect(amber(tableOf(out))).toEqual(['a']);
     expect(amber(cardsOf(out))).toEqual(['a']);
     expect(amber(plain())).toEqual([]);

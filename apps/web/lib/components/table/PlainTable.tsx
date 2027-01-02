@@ -69,6 +69,9 @@ const CELL = 'px-[var(--cell-px,16px)]';
 const EDGE_START = 'ps-[var(--edge-px,var(--cell-px,16px))]';
 const EDGE_END = 'pe-[var(--edge-px,var(--cell-px,16px))]';
 
+/** A breath of amber on the surface. Opaque: the name's cell stands over its neighbours when a table scrolls. */
+const FLAGGED = 'bg-[color:color-mix(in_srgb,rgb(var(--c-warn))_5%,rgb(var(--c-surface)))]';
+
 const isNumber = (c: { kind?: string }) => c.kind === 'money' || c.kind === 'number';
 const none = (v: React.ReactNode) => v == null || v === false || v === '' || v === 'na';
 const view = (v: React.ReactNode) => (isCellState(v) ? <CellStateView state={v} /> : v);
@@ -161,7 +164,7 @@ export function PlainTable<Row>({
         data-row-id={rowKey(r)}
         className={cn(
           'h-[var(--row-h,48px)]',
-          selected?.(r) ? 'bg-surface-selected' : flagged?.(r) ? 'bg-warn-subtle' : cn('bg-surface', href?.(r) !== undefined && 'hover:bg-surface-sunken'),
+          selected?.(r) ? 'bg-surface-selected' : flagged?.(r) ? FLAGGED : cn('bg-surface', href?.(r) !== undefined && 'hover:bg-surface-sunken'),
         )}
       >
         {none(message)
@@ -231,7 +234,7 @@ export function PlainTable<Row>({
         align={align === 'top' ? 'top' : 'end'}
         lines={told ? figuresOf(value, words) : []}
         {...own}
-        className={cn(selected?.(r) ? 'bg-surface-selected' : flagged?.(r) && 'bg-warn-subtle', own?.className)}
+        className={cn(selected?.(r) ? 'bg-surface-selected' : flagged?.(r) && FLAGGED, own?.className)}
       >
         {told ? null : <div className="mt-3">{message}</div>}
         {told && tints.length > 0 ? (

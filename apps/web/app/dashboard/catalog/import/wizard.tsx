@@ -774,6 +774,7 @@ function PriceCheck({
               header: t('import.check.inFile'),
               kind: 'number',
               cell: (r) => <bdi dir="ltr">{r.rawPrice ?? '—'}</bdi>,
+              mobileCell: (r) => (r.rawPrice ? <bdi dir="ltr">{r.rawPrice}</bdi> : null),
             },
             {
               id: 'imported',
@@ -781,14 +782,14 @@ function PriceCheck({
               kind: 'money',
               mobile: 'primary',
               cell: (r) => (
-                <div className="font-semibold" data-testid="imported-price">
+                <span className="font-semibold" data-testid="imported-price">
                   {imported(r)}
                   {r.basis ? (
                     <span className="block text-xs font-normal text-subtle" data-testid="unit-basis">
                       {basis(r)}
                     </span>
                   ) : null}
-                </div>
+                </span>
               ),
               mobileCell: imported,
             },
@@ -797,13 +798,14 @@ function PriceCheck({
               header: t('import.check.current'),
               kind: 'money',
               cell: (r) => money(r.currentPrice),
+              mobileCell: (r) => (r.currentPrice == null ? null : money(r.currentPrice)),
             },
             {
               id: 'note',
               header: t('import.check.note'),
               cell: (r) =>
                 r.flag ? (
-                  <span className="font-semibold">{t(`import.check.flags.${r.flag}`)}</span>
+                  <span className="font-semibold md:text-xs">{t(`import.check.flags.${r.flag}`)}</span>
                 ) : null,
             },
           ]}

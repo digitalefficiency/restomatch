@@ -146,6 +146,11 @@ export function OrdersTable({
     ) : null;
   const author = (o: OrderRow) => (o.status === 'draft' && o.createdByName ? t('w2.by', { name: o.createdByName }) : null);
   const supplier = (o: OrderRow) => displayName(o.supplierName, o.supplierNameEn, locale).primary;
+  const orderNo = (o: OrderRow) => (
+    <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
+      #{poRefOf(o.id)}
+    </bdi>
+  );
   const rowLabel = (o: OrderRow) =>
     t('list.rowLabel', {
       supplier: supplier(o),
@@ -199,11 +204,7 @@ export function OrdersTable({
                     </Link>
                   </td>
                 )}
-                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted">
-                  <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
-                    #{poRefOf(o.id)}
-                  </bdi>
-                </td>
+                <td className="px-[var(--cell-px)] py-3 first:ps-4 text-muted">{orderNo(o)}</td>
                 <td className="px-[var(--cell-px)] py-3 first:ps-4 tabular-nums text-muted">
                   {hideSupplier ? (
                     <Link
@@ -263,11 +264,20 @@ export function OrdersTable({
             href={`/dashboard/orders/${o.id}`}
             openLabel={rowLabel(o)}
             end={<OrderStatusBadge status={o.status} receiptStatus={o.receiptStatus} sentManually={o.sentManually} send={sendStateOfRow(o)} />}
+            note={
+              hideSupplier ? undefined : (
+                <>
+                  {orderNo(o)}
+                  <span className="tabular-nums">
+                    {t('columns.created')} {date(o.createdAt)}
+                  </span>
+                </>
+              )
+            }
           >
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
-              <bdi dir="ltr" className="font-mono text-xs" data-testid="order-ref">
-                #{poRefOf(o.id)}
-              </bdi>
+              {/* On the supplier's own list the day it was made is the name of the card. */}
+              {hideSupplier ? orderNo(o) : null}
               <span className="tabular-nums">{t('list.delivery', { date: date(o.expectedDeliveryAt) })}</span>
               {late(o)}
               <span className="tabular-nums">{o.lineCount === 1 ? t('list.linesOne') : t('list.linesCount', { count: formatNumber(o.lineCount, locale) })}</span>

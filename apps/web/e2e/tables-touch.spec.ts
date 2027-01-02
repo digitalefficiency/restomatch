@@ -34,7 +34,7 @@ interface Screen {
 /** A file is read and nothing is written: one plain row, one whose price is far from today's, one with no price. */
 async function readPriceList(page: Page) {
   const quoted = (cell: string) => `"${cell.replaceAll('"', '""')}"`;
-  const lines = ['תיאור,מחיר', `${quoted(ids.priced)},99999.90`, `${quoted(LONG_DISH)},"1,234.89"`, 'שורה בלי מחיר,'];
+  const lines = ['מק"ט,תיאור,מחיר', `${ids.priced},${quoted(LONG_DISH)},99999.90`, `new-1,${quoted(LONG_DISH)},"1,234.89"`, 'new-2,שורה בלי מחיר,'];
   await page.locator('input[type=file]').setInputFiles({ name: `${TAG}.csv`, mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n'), 'utf8') });
   await page.getByRole('button', { name: 'ניתוח הקובץ' }).click();
   await expect(page.locator('#imp-check')).toBeVisible();
@@ -121,10 +121,10 @@ test.beforeAll(async () => {
     });
     const one = async (rows: Promise<{ id: string }[]>) => (await rows)[0]!.id;
     ids.supplier = await one(sql`select supplier_id as id from purchase_orders where restaurant_id = ${r} group by supplier_id order by count(*) desc, supplier_id limit 1`);
-    const [priced] = await sql<{ name: string }[]>`
-      select supplier_name_raw as name from supplier_catalog_items
-      where restaurant_id = ${r} and supplier_id = ${ids.supplier} and list_price > 0 order by supplier_name_raw limit 1`;
-    ids.priced = priced!.name;
+    const [priced] = await sql<{ sku: string }[]>`
+      select supplier_sku as sku from supplier_catalog_items
+      where restaurant_id = ${r} and supplier_id = ${ids.supplier} and supplier_sku is not null and list_price > 0 order by supplier_sku limit 1`;
+    ids.priced = priced!.sku;
     ids.order = await one(
       sql`select po.id from purchase_orders po join match_runs m on m.po_id = po.id where po.restaurant_id = ${r} order by po.created_at desc, po.id limit 1`,
     );
@@ -209,13 +209,13 @@ function readScreen(onlyWidths = false) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 
   const end = Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);
-  return {
-    wide,
-    sideways,
-    small,
-    empty: doc.scrollHeight - Math.max(window.innerHeight, end),
-    rows: [...main.querySelectorAll<HTMLElement>('[data-row-id]')].filter(shown).map((el) => ({ id: el.dataset.rowId!, text: words(el) })),
-  };
+  const empty = doc.scrollHeight - Math.max(window.innerHeight, end);
+  // What is seen of a row, without what only a screen reader hears.
+  const seen = document.head.appendChild(document.createElement('style'));
+  seen.textContent = 'main .sr-only { display: none !important }';
+  const rows = [...main.querySelectorAll<HTMLElement>('[data-row-id]')].filter(shown).map((el) => ({ id: el.dataset.rowId!, text: words(el) }));
+  seen.remove();
+  return { wide, sideways, small, empty, rows };
 }
 
 /** Every number of a row, as written: 14,659 · 0.5% · 28.12.2026 · −3. */
@@ -301,24 +301,27 @@ test('a phone has the rows of the desk: the same ones, in the same order, with e
   test.setTimeout(420_000);
   const desk = await open(browser, baseURL!, DESK);
   const phone = await open(browser, baseURL!, PHONE);
+  const wrong: string[] = [];
   for (const s of SCREENS.filter((x) => x.rows)) {
     await test.step(s.name, async () => {
       const [table, cards] = [await visit(desk, s), await visit(phone, s)];
-      expect(table.rows.length, `${s.name}: rows at a desk`).toBeGreaterThan(0);
-      expect(cards.rows.map((r) => r.id), `${s.name}: the rows and their order`).toEqual(table.rows.map((r) => r.id));
-      const lost = table.rows.flatMap((row, i) => {
+      const order = (read: typeof table) => read.rows.map((r) => r.id).join(', ');
+      if (table.rows.length === 0) wrong.push(`${s.name} · no rows at a desk`);
+      if (order(cards) !== order(table)) {
+        wrong.push(`${s.name} · not the same rows in the same order · at a desk ${order(table)} · on a phone ${order(cards)}`);
+        return;
+      }
+      for (const [i, row] of table.rows.entries()) {
         const left = figures(cards.rows[i]!.text);
-        return figures(row.text)
-          .filter((n) => {
-            const at = left.indexOf(n);
-            if (at >= 0) left.splice(at, 1);
-            return at < 0;
-          })
-          .map((n) => `${n} of "${row.text}" is not on the card "${cards.rows[i]!.text}"`);
-      });
-      expect(lost, `${s.name}: figures of the table that a card leaves out`).toEqual([]);
+        for (const n of figures(row.text)) {
+          const at = left.indexOf(n);
+          if (at >= 0) left.splice(at, 1);
+          else wrong.push(`${s.name} · ${n} of "${row.text}" is not on the card "${cards.rows[i]!.text}"`);
+        }
+      }
     });
   }
+  expect(wrong).toEqual([]);
   await desk.context().close();
   await phone.context().close();
 });

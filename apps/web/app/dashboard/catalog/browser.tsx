@@ -499,7 +499,7 @@ export function CatalogBrowser({
                 const editing = editingId === it.id;
                 const cancelEdit = () => setEditingId(null);
                 return (
-                  <tr key={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
+                  <tr key={it.id} data-row-id={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
                     {!locked && (
                       <td className="min-w-24 px-4 py-3 text-muted [overflow-wrap:anywhere]">
                         {displayName(it.supplierName, it.supplierNameEn, locale).primary}

@@ -415,7 +415,7 @@ export default async function ChainPage({
               // On a card the place in the ranking stands before the name.
               mobileCell: (b) => (
                 <>
-                  <span className="me-2 font-normal tabular-nums text-subtle">{formatNumber(b.rank, locale)}</span>
+                  <span className="me-1 font-normal tabular-nums text-subtle">{formatNumber(b.rank, locale)}</span>{' '}
                   {branchName(b)}
                 </>
               ),
