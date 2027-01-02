@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDb, eq, invoiceLines, invoices, matchRuns, productAliases, products, restaurants, suppliers, testDbUrl } from '@restomatch/db';
+import { createDb, eq, goodsReceipts, invoiceLines, invoices, matchRuns, productAliases, products, purchaseOrders, restaurants, suppliers, testDbUrl } from '@restomatch/db';
 import { appRouter, buildMatchInputForInvoice } from '@restomatch/api';
 import { queueSql } from '@restomatch/queue';
 import type { InvoiceOcrResult } from '@restomatch/types';
@@ -37,7 +37,7 @@ vi.mock('@restomatch/api', async (importOriginal) => {
   return { ...real, meterOcrScan: async () => ({ metered: true, used: 1, limit: null }) };
 });
 
-const { canonicalNoteNumber, documentFacts, normalizeBusinessId, ocrCostUsd, processOcrInvoice } = await import('../jobs/ocrInvoice');
+const { canonicalNoteNumber, documentFacts, normalizeBusinessId, ocrCostUsd, printedNoteNumber, processOcrInvoice } = await import('../jobs/ocrInvoice');
 
 const db = createDb(testDbUrl());
 const qsql = queueSql(testDbUrl());
@@ -283,6 +283,50 @@ describe('processOcrInvoice persistence (DB)', () => {
     expect((await row(id)).status).toBe('parsed');
     expect(await raw(id)).toMatchObject({ kind: 'delivery_note', reviewReasons: ['doc_kind_delivery_note'] });
     expect(await matchJobs(id)).toHaveLength(0);
+  });
+
+  describe('a delivery note photographed on a receipt', () => {
+    /** An open receipt of the supplier, and the paper photographed on it. */
+    const onReceipt = async (notes: string | null = null) => {
+      const [po] = await db.insert(purchaseOrders).values({ restaurantId: rid, supplierId, status: 'sent', source: 'manual', sourceRef: 'DN-1' }).returning();
+      const [gr] = await db.insert(goodsReceipts).values({ restaurantId: rid, poId: po!.id, receivedAt: new Date(), status: 'pending', notes }).returning();
+      const id = await newInvoice();
+      await db.update(invoices).set({ ocrPayload: { raw: { scanGrId: gr!.id } } as never }).where(eq(invoices.id, id));
+      return { id, grId: gr!.id };
+    };
+    const number = async (grId: string) => (await db.select({ n: goodsReceipts.deliveryNoteNumber }).from(goodsReceipts).where(eq(goodsReceipts.id, grId)))[0]!.n;
+
+    it('its number goes to the receipt, the paper is finished and gives its number back; no match', async () => {
+      h.result = { ...base, documentKind: 'delivery_note', invoiceNumber: '61036', deliveryNotes: [{ number: '61036' }] };
+      const { id, grId } = await onReceipt();
+      await run(id);
+      expect(await number(grId)).toBe('61036');
+      expect(await raw(id)).toMatchObject({ kind: 'delivery_note', deliveryNote: { receiptId: grId, number: '61036', printed: '61036' } });
+      expect(await row(id)).toMatchObject({ status: 'parsed', invoiceNumber: null });
+      expect(await matchJobs(id)).toHaveLength(0);
+    });
+    it('never over a number a person typed', async () => {
+      h.result = { ...base, documentKind: 'delivery_note', invoiceNumber: '61036' };
+      const { id, grId } = await onReceipt('ת.מ. 700');
+      await run(id);
+      expect((await db.select({ notes: goodsReceipts.notes }).from(goodsReceipts).where(eq(goodsReceipts.id, grId)))[0]!.notes).toBe('ת.מ. 700');
+    });
+    it('an invoice photographed on the receipt gives no number', async () => {
+      h.result = { ...base, deliveryNotes: [{ number: '61036' }] };
+      const { id, grId } = await onReceipt();
+      await run(id);
+      expect(await number(grId)).toBeNull();
+    });
+  });
+
+  it("a note's own number: the one it prints; two are never guessed between", () => {
+    const own = (documentNumber: string | null, notes: string[]) => printedNoteNumber(documentFacts({ documentKind: 'delivery_note', deliveryNotes: notes.map((number) => ({ number })) }), documentNumber);
+    expect(own('61036', [])).toBe('61036');
+    expect(own('61036', ['61036', '900'])).toBe('61036');
+    expect(own('ORD-5', ['61036'])).toBe('61036');
+    expect(own('ORD-5', ['61036', '61037'])).toBeNull();
+    expect(own(null, [])).toBeNull();
+    expect(printedNoteNumber(documentFacts(base), '61036')).toBeNull();
   });
 
   it('ח.פ. on the document differs from the supplier on file: held (supplier_id_mismatch), no match', async () => {

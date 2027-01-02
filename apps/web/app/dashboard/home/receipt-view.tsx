@@ -33,6 +33,8 @@ export function ReceiptView({
 }) {
   // Owner decision §8.15: numbers in tables are right-aligned in both locales (physical right, not text-end).
   const qty = (v: string | number | null) => (v == null ? '—' : formatNumber(Number(v), locale, { maximumFractionDigits: 3 }));
+  // Goods that came without an order: nothing was ordered, so no column says so.
+  const ordered = receipt.lines.some((l) => l.orderedQty != null);
   return (
     <section aria-labelledby="receipt-title" data-testid="receipt-view" className="space-y-4">
       <Link
@@ -62,7 +64,7 @@ export function ReceiptView({
           <thead>
             <tr className="border-b border-line text-start text-xs font-semibold text-subtle">
               <th scope="col" className="py-2 text-start">{t('board.receipt.product')}</th>
-              <th scope="col" className="py-2 text-right">{t('board.receipt.ordered')}</th>
+              {ordered ? <th scope="col" className="py-2 text-right">{t('board.receipt.ordered')}</th> : null}
               <th scope="col" className="py-2 text-right">{t('board.receipt.received')}</th>
               <th scope="col" className="py-2 text-right">{t('board.receipt.rejected')}</th>
             </tr>
@@ -77,7 +79,7 @@ export function ReceiptView({
                     <bdi>{name}</bdi>
                     {l.unit ? <span className="ms-1 text-xs text-muted">({l.unit})</span> : null}
                   </td>
-                  <td className="py-2 text-right tabular-nums text-muted">{qty(l.orderedQty)}</td>
+                  {ordered ? <td className="py-2 text-right tabular-nums text-muted">{qty(l.orderedQty)}</td> : null}
                   <td className={`py-2 text-right font-semibold tabular-nums ${short ? 'text-warn' : 'text-ink'}`}>{qty(l.qtyReceived)}</td>
                   <td className="py-2 text-right tabular-nums text-muted">{Number(l.qtyRejected) > 0 ? qty(l.qtyRejected) : '—'}</td>
                 </tr>

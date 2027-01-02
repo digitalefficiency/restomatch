@@ -138,7 +138,7 @@ export {
 export { METRICS, METRIC_IDS, PAID_SOURCE, metricValue, type MetricDef, type MetricId, type MetricValue } from './metrics';
 // `Coverage` is period.ts's (train C); W3-09's order-coverage placeholder is exported under Order*.
 export { emptyCoverage, type Coverage as OrderCoverage, type CoverageRow as OrderCoverageRow } from './coverage';
-export { confirmedCopySql, uuidOrNull } from './included';
+export { confirmedCopySql, recordedDeliveryNoteSql, uuidOrNull } from './included';
 export { creditNoteDocumentSql, creditNoteRecordedSql, creditNoteWaitingSql, heldNonPurchaseSql, isPurchaseSql, NOT_PURCHASE_KINDS } from './included';
 // AU-22: the prices paid to one supplier, and its full deliveries.
 export { computeSupplierDeliveries, computeSupplierPrices, type SupplierPeriod, type SupplierPricePoint } from './supplierPack';

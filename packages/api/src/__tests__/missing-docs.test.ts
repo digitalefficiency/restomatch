@@ -208,7 +208,7 @@ describe('the two coverage functions on one seed (why the report takes match/con
     expect(s.ledger[n.grId]).toBe('covered');
   });
 
-  it('differ: a number listed with leading zeros on a consolidated invoice is the same note only in match/', async () => {
+  it('agree: a number listed with leading zeros on a consolidated invoice is the same note', async () => {
     const n = await note(A, '2026-11-03T08:00:00+02:00', { number: '7702' });
     await invoice(A, {
       day: '2026-11-30',
@@ -217,7 +217,7 @@ describe('the two coverage functions on one seed (why the report takes match/con
     });
     const s = await states();
     expect(s.match[n.grId]).toBe('in_consolidated');
-    expect(s.ledger[n.grId]).toBe('not_invoiced');
+    expect(s.ledger).toEqual(s.match);
   });
 
   it('the report and the month close show the same count and the same ₪', async () => {

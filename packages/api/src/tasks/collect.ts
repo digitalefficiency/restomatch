@@ -23,13 +23,15 @@ import {
   payRunTasks,
   supplierCheckTasks,
   vatTasks,
+  walkInTasks,
 } from './sources';
+import { walkInsWaiting } from '../receiving/walkIn';
 import type { Task, TasksResult } from './types';
 
 /** Owner decision I1: the owner sees VAT at risk as a task only this close to its deadline. */
 export const VAT_OWNER_WINDOW_DAYS = 30;
 
-export type SourceKey = 'decision' | 'orders' | 'claims' | 'vat' | 'payRun' | 'deliveries' | 'count' | 'invoiceLines';
+export type SourceKey = 'decision' | 'orders' | 'claims' | 'vat' | 'payRun' | 'deliveries' | 'count' | 'invoiceLines' | 'walkIn';
 
 /**
  * Which sources each role's spine reads (G-07 `VISIBLE_TO` replaces this map
@@ -37,8 +39,8 @@ export type SourceKey = 'decision' | 'orders' | 'claims' | 'vat' | 'payRun' | 'd
  * no approvals, no claims (page.tsx keeps the same invariant for the homes).
  */
 export const SOURCES_BY_ROLE: Record<UserRole, readonly SourceKey[]> = {
-  owner: ['decision', 'invoiceLines', 'claims', 'vat', 'payRun'],
-  manager: ['decision', 'orders', 'invoiceLines', 'claims', 'deliveries', 'count'],
+  owner: ['decision', 'walkIn', 'invoiceLines', 'claims', 'vat', 'payRun'],
+  manager: ['decision', 'walkIn', 'orders', 'invoiceLines', 'claims', 'deliveries', 'count'],
   bookkeeper: ['decision', 'vat', 'payRun'],
   receiver: ['deliveries'],
   chef: ['orders', 'count'],
@@ -107,6 +109,8 @@ export async function collectTasks(ctx: MemberContext, opts: { now?: Date; only?
       ),
     // PILOT (train B): an unread photo invoice needs a person to complete its lines (owner + manager).
     invoiceLines: async () => invoiceLineTasks(await invoicesRouter.createCaller(sub).needsLines(), today),
+    // Goods that came without an order and wait for this viewer's answer.
+    walkIn: async () => walkInTasks(await walkInsWaiting(ctx.db, ctx.session), today),
     count: async () => ((await on('inventoryCount')) ? countTasks(await inventoryRouter.createCaller(sub).current(), today) : []),
   };
 

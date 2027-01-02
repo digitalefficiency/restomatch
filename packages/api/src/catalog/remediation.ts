@@ -1,5 +1,6 @@
 import { sql, type Database } from '@restomatch/db';
 import { aliasProvenance, type LinkProvenance } from '@restomatch/catalog';
+import { receiptCountsSql } from '../receiving/walkInRules';
 
 /**
  * G-08 · fix #4 — a READ-ONLY report of product links that were probably
@@ -155,6 +156,7 @@ export async function aliasRemediationReport(
         on po.restaurant_id = ${restaurantId}
        and po.supplier_id = sci.supplier_id
        and po.status::text in (${openStatuses})
+       and ${receiptCountsSql('po')}
       join po_lines pl on pl.po_id = po.id and pl.product_id = sci.product_id
      where sci.restaurant_id = ${restaurantId} and sci.id in (${itemIdList})
      order by pl.id, sci.id

@@ -5,6 +5,7 @@ import { batches, groupBy, idIn, unique } from '../lib/batch';
 import { billingCalendar, type DeliveryNoteData, type DeliveryNoteLineData } from './consolidated';
 import { finerThanMs, lower, matchReads } from './matchReads';
 import { closedReceiptSql, countedLineSql, deliveryNoteNumberSql } from './receiptTruth';
+import { receiptCountsSql } from '../receiving/walkInRules';
 
 /**
  * What a consolidated invoice is compared with: the supplier's delivery notes, its other invoices, the
@@ -130,11 +131,12 @@ export function consolidatedReads(db: Database, restaurantId: string) {
         supplierId: purchaseOrders.supplierId,
         poId: goodsReceipts.poId,
         number: noteNumberSql,
-        closed: closedReceiptSql(),
+        // Goods that came without an order are not a delivery note until the delivery is confirmed.
+        closed: sql<boolean>`(${closedReceiptSql()} AND ${receiptCountsSql()})`,
         status: goodsReceipts.status,
         receivedAt: goodsReceipts.receivedAt,
         place: sql<number>`row_number() OVER (ORDER BY "goods_receipts".ctid)`.mapWith(Number),
-        sourceRef: purchaseOrders.sourceRef,
+        sourceRef: sql<string | null>`CASE WHEN ${purchaseOrders.kind} <> 'walk_in' THEN ${purchaseOrders.sourceRef} END`,
         customerRef: purchaseOrders.customerRef,
         usedBy: sql<Array<string | null> | null>`(
           SELECT jsonb_agg(mr.invoice_id ORDER BY mr.run_at DESC) FROM match_runs mr
@@ -341,6 +343,7 @@ export function consolidatedReads(db: Database, restaurantId: string) {
           supplierId: invoices.supplierId,
           number: invoices.invoiceNumber,
           source: invoices.source,
+          status: invoices.status,
           invoiceDate: invoices.invoiceDate,
           createdAt: invoices.createdAt,
           finer: finerThanMs(DATED),

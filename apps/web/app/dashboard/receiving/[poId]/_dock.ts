@@ -47,6 +47,8 @@ export function isAsOrdered(line: ReconciliationLine, mark: LineMark | undefined
  */
 export function rowState(line: ReconciliationLine, mark: LineMark | undefined, tolerance?: QtyTolerance): RowState {
   if (!mark?.touched) return 'open';
+  // No order to compare with: counted is done; only damage is something to say.
+  if (line.noOrder) return hurt(mark) ? 'gap' : 'ok';
   if (!onOrder(line)) return missing(mark) ? 'ok' : 'gap';
   return isAsOrdered(line, mark, tolerance) ? 'ok' : 'gap';
 }
@@ -66,6 +68,7 @@ export type RowNote =
 
 export function rowNote(line: ReconciliationLine, mark: LineMark | undefined, tolerance?: QtyTolerance): RowNote {
   const state = rowState(line, mark, tolerance);
+  if (line.noOrder) return state === 'gap' ? { kind: 'damaged' } : null;
   if (!onOrder(line)) return state === 'ok' ? null : { kind: 'notOrdered' };
   if (state === 'open') return { kind: 'ordered', ordered: line.poQty!, damaged: false };
   const m = mark!;
@@ -130,7 +133,8 @@ export function mainAction(input: {
   const { result, marks, spotMismatch, closing } = input;
   if (closing) return { kind: 'closing' };
   const { resolved, total } = countProgress(result, marks);
-  const rest = unresolvedOrderLines(result, marks).length;
+  // With no order there is no "as ordered" to mark in bulk: every line is counted.
+  const rest = unresolvedOrderLines(result, marks).filter((l) => !l.noOrder).length;
   if (rest > 0 && !spotMismatch) return resolved === 0 ? { kind: 'all', count: rest } : { kind: 'rest', count: rest };
   if (total > 0 && resolved === total) return { kind: 'close' };
   return { kind: 'wait', remaining: total - resolved };
@@ -154,6 +158,7 @@ export interface DockGap {
 
 export function gapNote(line: ReconciliationLine, mark: LineMark, tolerance?: QtyTolerance): GapNote | null {
   if (rowState(line, mark, tolerance) !== 'gap') return null;
+  if (line.noOrder) return { kind: 'damaged' };
   if (!onOrder(line)) return { kind: 'unordered', got: roundQty(mark.qtyReceived) };
   if (missing(mark)) return { kind: 'missing' };
   if (qtyAgrees(line, mark.qtyReceived, tolerance)) return { kind: 'damaged' };

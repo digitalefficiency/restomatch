@@ -35,6 +35,7 @@ export function DockDone({
   doc,
   countFirst = false,
   otherFindings = false,
+  waitsFor,
   closeQueued,
   resetLabel,
   onReset,
@@ -63,6 +64,8 @@ export function DockDone({
    * a price for the desk): a clean count is then not called "all as ordered".
    */
   otherFindings?: boolean;
+  /** Goods without an order: the clean count waits for an answer, and is never called "as ordered". */
+  waitsFor?: string;
   /** Closed on this phone with no signal: the close waits in the outbox and goes by itself. */
   closeQueued: boolean;
   resetLabel: string;
@@ -104,9 +107,11 @@ export function DockDone({
           {/* A close found waiting on this phone at reopen has no count on screen: no summary to give. */}
           {result ? (
             <p className="text-body text-muted" data-testid="confirmed-summary">
-              {n > 0
+              {waitsFor && !closeQueued
+                ? td('delivery.dock.done.sum', { items, rest: waitsFor })
+                : n > 0
                 ? td('delivery.dock.done.sum', { items, rest: td('delivery.dock.check.gaps', { count: n, n: formatNumber(n, locale) }) })
-                : otherFindings
+                : otherFindings || waitsFor
                   ? items
                   : td('delivery.dock.done.sum', { items, rest: td('delivery.dock.done.clean') })}
             </p>

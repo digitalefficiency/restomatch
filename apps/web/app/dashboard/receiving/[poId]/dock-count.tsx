@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Camera, Check, CloudOff, Loader2, Minus, Pencil } from 'lucide-react';
+import { AlertTriangle, Camera, Check, CloudOff, Loader2, Minus, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/lib/components';
 import type { ReconciliationLine, ReconciliationResult } from '@/app/showcase/receiver/_mock';
 import { asOrderedPatch, confirmSpotCheck, countProgress, lineKey, unresolvedOrderLines, type LineMark } from '@/app/showcase/receiver/_state';
@@ -13,6 +13,7 @@ import { useDir, useLocale, useT } from '@/lib/i18n/client';
 import { formatNumber } from '@/lib/i18n/format';
 import { receiving } from '@/lib/i18n/messages/receiving';
 import { receivingDelivery } from '@/lib/i18n/messages/receiving/delivery';
+import { walkIn as walkInNs } from '@/lib/i18n/messages/walkIn';
 import type { Translator } from '@/lib/i18n/translate';
 import { pickSpotCheck } from './_count';
 import { billedBeside, dockGaps, mainAction, needsCloseCheck, orderedForCount, rowNote, rowState, type RowNote } from './_dock';
@@ -53,6 +54,17 @@ interface Props {
   onPhoto?: (opts?: { closeAfter?: boolean }) => void;
   /** View only: every line and count stays visible; no tick, no sheet, no bulk, no close. */
   readOnly?: boolean;
+  /** Under the list (the delivery note's number). */
+  below?: React.ReactNode;
+  /** Goods that came without an order: items are added one by one, and compared with nothing. */
+  walkIn?: {
+    onAdd: () => void;
+    onRemove: (line: ReconciliationLine) => void;
+    /** Nothing was added: the delivery can be cancelled. */
+    onDiscard: () => void;
+    /** The item just added: its quantity sheet opens by itself. `n` tells one addition from the next. */
+    added: { key: string; n: number } | null;
+  };
 }
 
 /**
@@ -87,9 +99,12 @@ export function DockCount({
   doc = 'none',
   onPhoto,
   readOnly = false,
+  below,
+  walkIn,
 }: Props) {
   const t = useT(receiving);
   const td = useT(receivingDelivery);
+  const tw = useT(walkInNs);
   const locale = useLocale();
   const dir = useDir();
   const { resolved, total } = countProgress(result, marks);
@@ -107,6 +122,12 @@ export function DockCount({
   const [focusAfterSpot, setFocusAfterSpot] = useState(false);
   const focusMain = () => mainRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({ preventScroll: true });
 
+  // One press adds the item, the next keys are its count.
+  const added = walkIn?.added ?? null;
+  useEffect(() => {
+    if (added) setEditKey(added.key);
+  }, [added]);
+
   useEffect(() => {
     if (!undo) return;
     const id = setTimeout(() => {
@@ -121,7 +142,7 @@ export function DockCount({
   const action = mainAction({ result, marks, spotMismatch, closing });
   const gaps = dockGaps(result, check?.finalMarks ?? marks, tolerance);
   const failedSaves = Object.values(saveStates ?? {}).filter((s) => s === 'error').length;
-  const unresolvedOrder = unresolvedOrderLines(result, marks);
+  const unresolvedOrder = unresolvedOrderLines(result, marks).filter((l) => !l.noOrder);
 
   const progressText = td('delivery.count.progress', { done: formatNumber(resolved, locale), total: formatNumber(total, locale) });
   const items = td('delivery.dock.items', { count: total, n: formatNumber(total, locale) });
@@ -192,12 +213,13 @@ export function DockCount({
     onUpdateMark(key, state === 'ok' ? { touched: false } : asOrderedPatch(line));
   }
 
+  const waitNote = walkIn ? (total > 0 ? tw('count.wait') : '') : td('delivery.count.unorderedNeeds');
   const status: { text: string; tone: 'calm' | 'warn' } | null = undo
     ? { text: td('delivery.count.markedRest', { count: formatNumber(undo.count, locale) }), tone: 'calm' }
     : spotMismatch && unresolvedOrder.length > 0
       ? { text: td('delivery.count.spotMismatch'), tone: 'warn' }
       : action.kind === 'wait' && unresolvedOrder.length === 0
-        ? { text: td('delivery.count.unorderedNeeds'), tone: 'calm' }
+        ? { text: waitNote, tone: 'calm' }
         : action.kind === 'close' && countFirst
           ? { text: doc === 'none' ? td('delivery.dock.status.allMarkedNoDoc') : td('delivery.dock.status.allMarked'), tone: 'calm' }
           : null;
@@ -208,7 +230,7 @@ export function DockCount({
       : spotMismatch && unresolvedOrder.length > 0
         ? td('delivery.count.spotMismatch')
         : unresolvedOrder.length === 0
-          ? td('delivery.count.unorderedNeeds')
+          ? waitNote
           : null;
 
   return (
@@ -219,7 +241,7 @@ export function DockCount({
         </p>
         <div className="flex flex-wrap items-baseline gap-x-1.5 text-body-sm text-muted">
           <h1 tabIndex={-1} data-step-heading="" className="text-body-sm font-normal text-muted outline-none">
-            {t('steps.adjust.title')}
+            {walkIn ? tw('count.title') : t('steps.adjust.title')}
           </h1>
           <span aria-hidden="true">·</span>
           <span>{items}</span>
@@ -232,7 +254,7 @@ export function DockCount({
         </p>
       ) : null}
 
-      <div className="mb-2 flex items-center gap-3">
+      <div className={`mb-2 flex items-center gap-3 ${total === 0 ? 'hidden' : ''}`}>
         <div
           role="progressbar"
           aria-label={progressText}
@@ -274,6 +296,14 @@ export function DockCount({
                 onTick={() => tick(line)}
                 onEdit={() => setEditKey(key)}
                 onEditClose={() => setEditKey(null)}
+                onRemove={
+                  walkIn
+                    ? () => {
+                        setEditKey(null);
+                        walkIn.onRemove(line);
+                      }
+                    : undefined
+                }
                 onSave={(patch) => {
                   onUpdateMark(key, patch);
                   setUndo(null);
@@ -283,7 +313,20 @@ export function DockCount({
             );
           })}
         </ul>
+        {walkIn && total === 0 ? (
+          <div className="py-8 text-center" data-testid="walk-in-empty">
+            <p className="text-title-sm text-ink">{tw('count.empty')}</p>
+            <p className="mt-1 text-body text-muted">{tw('count.emptyHint')}</p>
+            {readOnly ? null : (
+              <button type="button" onClick={walkIn.onDiscard} className="mt-4 min-h-12 px-3 text-body text-muted underline underline-offset-4 hover:text-ink" data-testid="walk-in-discard">
+                {tw('count.discard')}
+              </button>
+            )}
+          </div>
+        ) : null}
       </fieldset>
+
+      {below}
 
       {onBack ? (
         <button type="button" onClick={onBack} className="min-h-12 text-body text-muted underline underline-offset-4 hover:text-ink">
@@ -351,7 +394,20 @@ export function DockCount({
           <span id="count-wait-reason" className="sr-only">
             {waitText ?? ''}
           </span>
-          <div ref={mainRef} className="contents">
+          {walkIn ? (
+            <Button
+              size="xl"
+              variant={total === 0 ? 'primary' : 'secondary'}
+              disabled={closing}
+              onClick={walkIn.onAdd}
+              className={PHONE_CTA}
+              icon={<Plus className="h-5 w-5" aria-hidden="true" />}
+              data-testid="walk-in-add"
+            >
+              {tw('count.add')}
+            </Button>
+          ) : null}
+          <div ref={mainRef} className={walkIn && total === 0 ? 'hidden' : 'contents'}>
             <MainButton action={action} td={td} locale={locale} waitReason={waitText ? 'count-wait-reason' : undefined} onAll={() => startSpotCheck('all')} onRest={() => startSpotCheck('rest')} onClose={() => requestClose()} />
           </div>
         </ActionBar>
@@ -474,6 +530,7 @@ function CountRow({
   onTick,
   onEdit,
   onEditClose,
+  onRemove,
   onSave,
 }: {
   line: ReconciliationLine;
@@ -488,6 +545,7 @@ function CountRow({
   onTick: () => void;
   onEdit: () => void;
   onEditClose: () => void;
+  onRemove?: () => void;
   onSave: (patch: Partial<LineMark>) => void;
 }) {
   const unit = useUnitLabel();
@@ -529,6 +587,14 @@ function CountRow({
         >
           {state === 'gap' ? <Minus className="h-7 w-7" strokeWidth={3} aria-hidden="true" /> : <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />}
         </button>
+      ) : line.noOrder && state !== 'open' ? (
+        // Goods without an order have no "as ordered" to press; a counted item shows that it is.
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-pill border-2 ${state === 'ok' ? 'border-ok-subtle bg-ok-subtle text-ok' : 'border-warn-dot-ring bg-warn-dot text-ink'}`}
+        >
+          {state === 'ok' ? <Check className="h-7 w-7" strokeWidth={3} /> : <Minus className="h-7 w-7" strokeWidth={3} />}
+        </span>
       ) : (
         <span aria-hidden="true" className="inline-flex h-16 w-16 shrink-0 items-center justify-center rounded-pill border-2 border-dashed border-line" />
       )}
@@ -565,6 +631,8 @@ function CountRow({
           <span className={`text-title-sm tabular-nums ${state === 'ok' ? 'font-normal text-muted' : 'font-medium text-ink'}`} data-testid="count-line-result">
             {result ?? qty(mark.qtyReceived)}
           </span>
+          {/* The space is for assistive technology: "8 ק״ג", as the button's name says it. */}
+          {!missing && unitText ? ' ' : null}
           {!missing && unitText ? <span className="text-caption text-muted">{unitText}</span> : null}
         </button>
       ) : (
@@ -581,7 +649,7 @@ function CountRow({
       )}
 
       {readOnly ? null : (
-        <DockQtySheet open={editing} line={line} mark={mark} name={name} tolerance={tolerance} blind={blind} onClose={onEditClose} onSave={onSave} />
+        <DockQtySheet open={editing} line={line} mark={mark} name={name} tolerance={tolerance} blind={blind} onClose={onEditClose} onRemove={onRemove} onSave={onSave} />
       )}
     </li>
   );

@@ -2,6 +2,7 @@ import { purchaseOrders, sql } from '@restomatch/db';
 import { latestReceiptStatusSql } from '../lib/deliveryState';
 import { addCalendarDaysInTz, startOfDayInTz } from '../lib/time';
 import { changesHandledSql } from './changesHandled';
+import { notWalkInSql } from '../receiving/walkInRules';
 
 type SQL = ReturnType<typeof sql>;
 
@@ -33,7 +34,8 @@ export function orderViewConditions(restaurantId: string, tz: string, now: Date 
   const answer = sql`(select r.status from supplier_responses r where r.po_id = "purchase_orders"."id"
     and r.restaurant_id = ${restaurantId} order by r.submitted_at desc limit 1)`;
   const changed = sql`(${open} and ${answer} = 'changes' and not ${changesHandledSql(restaurantId)})`;
-  const drafts = sql`(${purchaseOrders.status} = 'draft')`;
+  // A delivery that came without an order is not an order draft (receiving/walkInRules).
+  const drafts = sql`(${purchaseOrders.status} = 'draft' and ${notWalkInSql()})`;
   const late = sql`(${open} and ${at} < ${dayStart.toISOString()}::timestamptz)`;
   return {
     drafts,

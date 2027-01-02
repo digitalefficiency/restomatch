@@ -16,8 +16,8 @@ const PILL: Record<Exclude<StateTone, 'quiet'>, StatusTone> = { block: 'danger',
  * The invoice's state (SPEC §2.3): a tinted pill while money or a document waits for somebody, else
  * a quiet word. "פער פתוח" is red when one of its open gaps blocks payment, amber when none does.
  */
-export function InvoiceState({ row, locale }: { row: Pick<RegisterRow, 'state' | 'holding'> & { confirmedCopy?: boolean; creditNote?: RegisterRow['creditNote'] }; locale: Locale }) {
-  const { key, look } = drawnState(row.state, row.holding?.worstSeverity ?? null, row.confirmedCopy, row.creditNote);
+export function InvoiceState({ row, locale }: { row: Pick<RegisterRow, 'state' | 'holding'> & { confirmedCopy?: boolean; creditNote?: RegisterRow['creditNote']; deliveryNoteRecorded?: boolean }; locale: Locale }) {
+  const { key, look } = drawnState(row.state, row.holding?.worstSeverity ?? null, row.confirmedCopy, row.creditNote, row.deliveryNoteRecorded);
   const { tone, icon } = look;
   const word = createTranslator(locale, invoices)(key);
   return (

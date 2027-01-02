@@ -30,10 +30,6 @@ export const overview: Shape<OverviewReceiverSlice> = {
     items: '{count, plural, other {# ኣቕሑ}}',
     noDate: 'ዕለት ምብጻሕ የብሉን',
     closedAt: 'ኣብ {time} ተዓጽዩ',
-    noPo: {
-      title: 'ፋክቱራ ብዘይ ትእዛዝ',
-      hint: 'ኣቕራቢ ብዘይ ትእዛዝ መጺኡ? ኣመሓዳሪ ፈረቓ ትእዛዝ ክኸፍት ሕተቱ፣ መኪና ድማ ንምቕባል ኣብዚ ክትርኣ እያ።',
-    },
     empty: {
       title: 'ሎሚ ዝጽበ ጽዕነት የለን',
       hint: 'ምስ ዕለት ምብጻሕ ትእዛዝ ናብ ኣቕራቢ ምስ ተላእከ፣ መኪና ኣብዚ ክትርኣ እያ።',

@@ -29,6 +29,7 @@ import { localDateKey } from '../contracts/core';
 import { closedReceiptSql, countedLineSql, isPoPinnable, PO_MATCHABLE } from './receiptTruth';
 import { chargeKeyCovers } from '../catalog/linkQuestions';
 import { normalizeLinkName } from '@restomatch/catalog';
+import { atOwnerLimit, notWalkInSql, ownerConfirmedSql } from '../receiving/walkInRules';
 import { matchReads, type MatchReads } from './matchReads';
 
 const DEFAULT_TZ = 'Asia/Jerusalem';
@@ -55,6 +56,14 @@ export interface BuiltMatchInput {
    * as if unpinned (usually UNORDERED_ARRIVAL). Additive and optional (G-04).
    */
   pinSkipped?: 'po_draft';
+  /**
+   * The pinned order is a delivery that came without an order, and it may not be used yet: nobody
+   * confirmed it, or the invoice is at the owner's limit and the owner did not. The invoice
+   * is an arrival with no order, whatever other orders the supplier has.
+   */
+  walkInWaiting?: true;
+  /** Order lines that carry only a typed name and were paired by it (a confirmed delivery without an order). */
+  namePaired?: number;
   /** G-09 (round 13 #2): the invoices included in this carrier whose lines were read (empty: none). */
   groupMemberIds?: string[];
 }
@@ -290,6 +299,10 @@ export async function buildMatchInputForInvoice(
   const lo = startOfDayInTz(addCalendarDaysInTz(invoiceDate, -PO_MATCH_WINDOW_DAYS, tz), tz);
   const hi = endOfDayInTz(addCalendarDaysInTz(invoiceDate, PO_MATCH_WINDOW_DAYS, tz), tz);
   const inWindow = (at: Date | null) => at == null || (at >= lo && at <= hi);
+  // An invoice at the owner's limit follows a delivery without an order only once the OWNER
+  // confirmed it (owner decision 21). Read at every match, so a total corrected later counts.
+  const usableWalkIn = atOwnerLimit(restaurant?.settings, inv.totalInclVat) ? ownerConfirmedSql() : sql`true`;
+  let walkInWaiting = false;
   if (inv.supplierId && !options.skipPoDiscovery && !allChargeCandidate) {
     const candidates: PoCandidate[] = [];
     // A re-match's pinned PO is ONE MORE candidate, never a short-circuit: it
@@ -309,6 +322,8 @@ export async function buildMatchInputForInvoice(
           expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
           vatRate: purchaseOrders.vatRate,
           received: receivedSql(restaurantId),
+          kind: purchaseOrders.kind,
+          usable: sql<boolean>`(${notWalkInSql()} OR ${usableWalkIn})`,
         })
         .from(purchaseOrders)
         .where(and(eq(purchaseOrders.id, options.pinnedPoId), eq(purchaseOrders.restaurantId, restaurantId)))
@@ -316,8 +331,11 @@ export async function buildMatchInputForInvoice(
       if (pinned?.status === 'draft' && pinned.supplierId === inv.supplierId && inWindow(pinned.expectedDeliveryAt)) {
         pinSkipped = 'po_draft';
       }
+      walkInWaiting =
+        pinned?.kind === 'walk_in' && pinned.supplierId === inv.supplierId && (pinned.status === 'draft' || (isPoPinnable(pinned.status) && !pinned.usable));
       if (
         pinned &&
+        pinned.usable &&
         isPoPinnable(pinned.status) &&
         pinned.supplierId === inv.supplierId &&
         inWindow(pinned.expectedDeliveryAt)
@@ -343,6 +361,7 @@ export async function buildMatchInputForInvoice(
           eq(purchaseOrders.restaurantId, restaurantId),
           eq(purchaseOrders.supplierId, inv.supplierId),
           inArray(purchaseOrders.status, [...ELIGIBLE_PO_STATUSES]),
+          sql`(${notWalkInSql()} OR ${usableWalkIn})`,
           // A CLOSED PO is discovered only while no other invoice's run uses it (the Zester
           // case: synced closed before its invoice). A closed PO another invoice already
           // matched is done: a second invoice for it — a re-bill under a new number — must
@@ -356,7 +375,8 @@ export async function buildMatchInputForInvoice(
         ),
       )
       .orderBy(asc(purchaseOrders.expectedDeliveryAt));
-    for (const c of open) if (!candidates.some((x) => x.id === c.id)) candidates.push(c);
+    // The goods of this invoice were counted on a delivery that waits: no other order may take it.
+    if (!walkInWaiting) for (const c of open) if (!candidates.some((x) => x.id === c.id)) candidates.push(c);
     // A photo is taken in the receiving wizard, so its own PO has a receipt — rank
     // received first. An emailed / platform / manual invoice often arrives before
     // the goods (Thursday's invoice emailed Thursday morning), so it goes by the
@@ -376,6 +396,7 @@ export async function buildMatchInputForInvoice(
   let poLineInputs: PoLineInput[] = [];
   let grLineInputs: GrLineInput[] = [];
   let grId: string | null = null;
+  let namePaired = 0;
   if (po) {
     const poLineRows = await db
       .select({
@@ -396,6 +417,7 @@ export async function buildMatchInputForInvoice(
               sql.raw('"po_lines"."raw_description"'),
             )})`
           : sql<boolean>`false`,
+        walkIn: sql<boolean>`exists (select 1 from purchase_orders w where w.id = "po_lines"."po_id" and w.kind = 'walk_in')`,
         // …and a blank name-only order line is never a question nor a product (round 4).
         blank: sql<boolean>`("po_lines"."product_id" is null and "po_lines"."supplier_sku" is null and coalesce(btrim("po_lines"."raw_description"), '') = '')`,
       })
@@ -433,7 +455,26 @@ export async function buildMatchInputForInvoice(
       });
       return { ...p, supplierSku: synthetic, unitPriceExpected: null };
     });
-    poLineInputs = [...kept, ...pairedChargePo].map((p) => ({
+    // Goods that came without an order may be counted by the name alone. Such a line is the
+    // invoice line that prints the same name, when there is exactly one on each side.
+    const nameOf = (raw: string | null) => normalizeLinkName(raw ?? '');
+    const nameOnly = (p: (typeof kept)[number]) => p.walkIn === true && !p.productId && !p.supplierSku;
+    const taken = new Set(kept.map((p) => p.productId).filter(Boolean));
+    const paired = kept.map((p) => {
+      if (!nameOnly(p)) return p;
+      const name = nameOf(p.rawDescription);
+      const twins = productRows.filter((l) => nameOf(l.rawDescription) === name);
+      if (twins.length !== 1 || kept.filter((o) => nameOnly(o) && nameOf(o.rawDescription) === name).length !== 1) return p;
+      const twin = twins[0]!;
+      if (twin.productId && taken.has(twin.productId)) return p;
+      namePaired += 1;
+      if (twin.productId || twin.supplierSku) return { ...p, productId: twin.productId, supplierSku: twin.supplierSku };
+      const synthetic = `walk-in:${p.id}`;
+      const line = invoiceLineInputs.find((l) => l.id === twin.id);
+      if (line) line.supplierSku = synthetic;
+      return { ...p, supplierSku: synthetic };
+    });
+    poLineInputs = [...paired, ...pairedChargePo].map((p) => ({
       id: p.id,
       productId: p.productId,
       supplierSku: p.supplierSku,
@@ -602,7 +643,7 @@ export async function buildMatchInputForInvoice(
     ...(po?.expectedDeliveryAt ? { expectedDeliveryDate: po.expectedDeliveryAt } : {}),
   };
 
-  return { input, poId: po?.id ?? null, grId, ...(pinSkipped ? { pinSkipped } : {}), ...(groupMemberIds.length > 0 ? { groupMemberIds } : {}) };
+  return { input, poId: po?.id ?? null, grId, ...(pinSkipped ? { pinSkipped } : {}), ...(walkInWaiting ? { walkInWaiting: true as const } : {}), ...(namePaired > 0 ? { namePaired } : {}), ...(groupMemberIds.length > 0 ? { groupMemberIds } : {}) };
 }
 
 /** The printed VAT in agorot; when none is printed but the subtotal and total are, their gap (round 7 LOW-2). */

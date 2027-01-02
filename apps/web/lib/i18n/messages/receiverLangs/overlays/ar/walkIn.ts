@@ -1,0 +1,60 @@
+// Machine translation — pending native review.
+import type { Shape } from '../../../../translate';
+import type { WalkInReceiverSlice } from '../walkIn';
+
+/** walkIn — ar (Arabic) overlay. */
+export const walkIn: Shape<WalkInReceiverSlice> = {
+  door: {
+    cta: 'بضاعة بدون طلبية',
+    title: 'بضاعة بدون طلبية',
+    pick: 'من أحضر البضاعة؟',
+    search: 'ابحثوا عن مورّد',
+    recent: 'مؤخرًا',
+    all: 'كل الموردين',
+    none: 'لا يوجد مورّد بهذا الاسم',
+    empty: 'لا يوجد موردون في القائمة بعد',
+    openOrder: 'توجد طلبية مفتوحة',
+    offline: 'لا يوجد اتصال. البدء يحتاج إلى اتصال.',
+    missing: 'المورّد ليس في القائمة؟',
+    addSupplier: 'أضيفوا مورّدًا',
+    askToAdd: 'يمكن للمالك أو للإدارة إضافة مورّد.',
+    photo: 'صوّروا الفاتورة',
+    photoSending: 'يجري إرسال الفاتورة',
+    photoSent: 'أُرسلت الفاتورة إلى المالك والإدارة.',
+    photoFailed: 'لم تُرسل الفاتورة. حاولوا مرة أخرى.',
+    orders: {
+      title: 'لهذا المورّد طلبية مفتوحة',
+      text: 'إذا كانت هذه البضاعة المطلوبة، افتحوا الطلبية.',
+      due: 'لتاريخ {date}',
+      undated: 'بدون تاريخ',
+      items: '{count, plural, one {صنف واحد} two {صنفان} few {# أصناف} other {# صنفًا}}',
+      open: 'افتحوا الطلبية',
+      other: 'تابعوا بدون طلبية',
+    },
+  },
+  count: {
+    title: 'بضاعة بدون طلبية',
+    add: 'أضيفوا صنفًا',
+    empty: 'لم يُضف أي صنف بعد',
+    emptyHint: 'أضيفوا كل صنف وصل، ثم عدّوه.',
+    wait: 'عدّوا كل صنف أضفتموه.',
+    remove: 'أزيلوا الصنف',
+    discard: 'ألغوا الاستلام',
+    noInvoice: 'تابعوا بدون فاتورة',
+    offline: 'إضافة صنف أو إزالته تحتاج إلى اتصال.',
+    done: 'بانتظار ردّ المالك أو الإدارة',
+  },
+  items: {
+    title: 'ماذا وصل؟',
+    search: 'ابحثوا أو اكتبوا اسم صنف',
+    invoice: 'مكتوب في الفاتورة',
+    usual: 'يُطلب عادةً',
+    list: 'كل أصناف المورّد',
+    reading: 'ما زالت الفاتورة قيد القراءة. يمكن إضافة أصناف في هذه الأثناء.',
+    added: 'أُضيف',
+    typed: 'صنف جديد: {name}',
+    unit: 'بأي وحدة تعدّون؟',
+    addTyped: 'أضيفوا الصنف',
+    typeHint: 'اكتبوا اسم الصنف في الأعلى.',
+  },
+};

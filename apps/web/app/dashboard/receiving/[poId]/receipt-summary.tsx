@@ -25,6 +25,7 @@ export function ReceiptSummary({
   marks,
   closedUncounted = 0,
   listHref = RECEIVING_PATH,
+  children,
 }: {
   status: 'completed' | 'partial';
   /** Lines closed without a count (manager view only; 0 hides the note). */
@@ -34,6 +35,8 @@ export function ReceiptSummary({
   marks: Record<string, LineMark>;
   /** Where "back to the deliveries" leads (lib/nav/deliveries). */
   listHref?: string;
+  /** Under what was counted (the delivery note's number). */
+  children?: React.ReactNode;
 }) {
   const t = useT(receiving);
   const td = useT(receivingDelivery);
@@ -108,6 +111,8 @@ export function ReceiptSummary({
             );
           })}
       </ul>
+
+      {children}
 
       <ActionBar testId="summary-actions">
         <Link href={listHref} className={PRIMARY_56}>

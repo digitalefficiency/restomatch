@@ -312,3 +312,43 @@ export function invoiceLineTasks(r: NeedsLinesLike | null, today: string): Task[
     },
   ];
 }
+
+/** What the row needs of a delivery that came without an order (`walkInsWaiting`, the oldest first). */
+export interface WalkInLike {
+  poId: string;
+  supplierName: string;
+  supplierNameEn: string | null;
+  countedAt: string | null;
+  canConfirm: boolean;
+  invoice: { totalInclVat: number | null; scanned: boolean } | null;
+}
+
+/**
+ * Goods counted without an order, waiting for this viewer's answer. ₪ only when every one of them
+ * has its own invoice: the sums printed on them, including VAT.
+ */
+export function walkInTasks(rows: readonly WalkInLike[], today: string): Task[] {
+  const mine = rows.filter((r) => r.canConfirm);
+  const first = mine[0];
+  if (!first) return [];
+  const totals = mine.map((r) => (r.invoice?.scanned ? r.invoice.totalInclVat : null));
+  const known = totals.filter((t): t is number => t !== null);
+  return [
+    {
+      type: 'receipt_exception',
+      entityId: 'receiving:walkIn',
+      title: 'walkIn',
+      ilsAgorot: known.length === mine.length ? known.reduce((a, t) => a + toAgorot(t), 0) : null,
+      count: mine.length,
+      blocking: 0,
+      tier: 'T2',
+      tone: 'neutral',
+      due: null,
+      ageDays: ageOf(first.countedAt, today),
+      verb: 'check',
+      deepLink: `/dashboard/receiving?receipt=${first.poId}`,
+      scope: 'mine',
+      detail: { supplier: first.supplierName, supplierEn: first.supplierNameEn },
+    },
+  ];
+}

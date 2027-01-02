@@ -62,6 +62,7 @@ import {
 import { addCalendarDaysInTz, localDateKeyInTz, startOfDayInTz, startOfLocalDateInTz } from '../lib/time';
 import { poRefOf, renderSupplierMessage } from '../orders/supplierMessage';
 import { queueRematchOnPoSent } from '../match/rematchOnPoSent';
+import { receiptCountsSql } from '../receiving/walkInRules';
 import type { AfterCommit } from '../trpc';
 
 /** Cap on an uploaded order document, decoded — a single-page PO PDF is ~50KB. */
@@ -556,7 +557,8 @@ export const ordersRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const restaurantId = ctx.session.restaurantId;
-      const conds = [eq(purchaseOrders.restaurantId, restaurantId)];
+      // A delivery that came without an order is listed once it was confirmed.
+      const conds = [eq(purchaseOrders.restaurantId, restaurantId), receiptCountsSql()];
       if (input?.status) conds.push(eq(purchaseOrders.status, input.status));
       if (input?.supplierId) conds.push(eq(purchaseOrders.supplierId, input.supplierId));
       const receipt = latestReceiptStatus(restaurantId);
@@ -639,8 +641,10 @@ export const ordersRouter = router({
       const [po] = await ctx.db
         .select()
         .from(purchaseOrders)
-        .where(eq(purchaseOrders.id, input.poId))
+        // A delivery that came without an order is no order until it is confirmed.
+        .where(and(eq(purchaseOrders.id, input.poId), receiptCountsSql()))
         .limit(1);
+      if (!po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
       const [receipt] = po
         ? await ctx.db
             .select({ status: latestReceiptStatus(restaurantId) })
@@ -1071,7 +1075,7 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const restaurantId = ctx.session.restaurantId;
       const [owned] = await ctx.db
-        .select({ status: purchaseOrders.status, poId: purchaseOrders.id })
+        .select({ status: purchaseOrders.status, poId: purchaseOrders.id, kind: purchaseOrders.kind })
         .from(poLines)
         .innerJoin(
           purchaseOrders,
@@ -1080,7 +1084,7 @@ export const ordersRouter = router({
         .where(eq(poLines.id, input.lineId))
         .limit(1);
       if (!owned) throw new TRPCError({ code: 'NOT_FOUND', message: 'order line not found' });
-      if (owned.status !== 'draft') {
+      if (owned.status !== 'draft' || owned.kind === 'walk_in') {
         throw new TRPCError({ code: 'CONFLICT', message: 'רק שורות בטיוטה ניתנות לעריכה' });
       }
       const p = input.patch;
@@ -1104,7 +1108,7 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const restaurantId = ctx.session.restaurantId;
       const [owned] = await ctx.db
-        .select({ status: purchaseOrders.status, poId: purchaseOrders.id })
+        .select({ status: purchaseOrders.status, poId: purchaseOrders.id, kind: purchaseOrders.kind })
         .from(poLines)
         .innerJoin(
           purchaseOrders,
@@ -1113,7 +1117,7 @@ export const ordersRouter = router({
         .where(eq(poLines.id, input.lineId))
         .limit(1);
       if (!owned) throw new TRPCError({ code: 'NOT_FOUND', message: 'order line not found' });
-      if (owned.status !== 'draft') {
+      if (owned.status !== 'draft' || owned.kind === 'walk_in') {
         throw new TRPCError({ code: 'CONFLICT', message: 'רק שורות בטיוטה ניתנות למחיקה' });
       }
       await ctx.db.delete(poLines).where(eq(poLines.id, input.lineId));
@@ -1456,7 +1460,8 @@ export const ordersRouter = router({
       const restaurantId = ctx.session.restaurantId;
       await assertPoOwned(ctx.db, input.poId, restaurantId);
       const row = await lockPo(ctx.db, restaurantId, input.poId);
-      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
+      // The lines of a delivery that came without an order are its count, never an order's.
+      if (!row || row.kind === 'walk_in') throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
       if (row.status !== 'draft') throw new TRPCError({ code: 'CONFLICT', message: 'רק שורות בטיוטה ניתנות לעריכה' });
       const l = input.line;
       if (l.productId) await assertProductsOwned(ctx.db, restaurantId, [l.productId]);

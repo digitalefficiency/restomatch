@@ -39,8 +39,8 @@ export async function assertNoReceipt(db: Database, restaurantId: string, poId: 
 /** Row-lock a PO of this restaurant (the same lock receiving.startReceipt takes). */
 export async function lockPo(db: Database, restaurantId: string, poId: string) {
   const rows = (await db.execute(
-    sql`select status, sent_channel from purchase_orders where id = ${poId} and restaurant_id = ${restaurantId} for update`,
-  )) as unknown as Array<{ status: string; sent_channel: string | null }>;
+    sql`select status, sent_channel, kind from purchase_orders where id = ${poId} and restaurant_id = ${restaurantId} for update`,
+  )) as unknown as Array<{ status: string; sent_channel: string | null; kind: string }>;
   return rows[0] ?? null;
 }
 

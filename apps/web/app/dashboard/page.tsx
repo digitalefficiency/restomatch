@@ -20,6 +20,7 @@ import { homeCaller } from './home/caller';
 import { FinanceHome } from './home/finance';
 import { forcedFailures } from './home/section';
 import { ChefHome, ReceiverHome, StaffNeeds } from './home/staff';
+import { WalkInDoor } from './receiving/walk-in-door';
 import { HomeQuestions } from './home/questions';
 
 /**
@@ -78,6 +79,7 @@ export default async function DashboardPage({
           t={t}
           locale={locale}
           fail={fail}
+          door={(emptyDay) => <WalkInDoor primary={emptyDay} canAddSupplier={false} />}
           withList={async (rows) =>
             userId && (await features).includes('receiverPwa') ? (
               <ReceiverPwa userId={userId} restaurantId={active.restaurantId} role={role} snapshotPaths={snapshotPathsFor(role, rows)} listedAt={now.getTime()} home />

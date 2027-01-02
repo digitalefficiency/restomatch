@@ -29,6 +29,7 @@ import {
   orderReminderBrief,
   prepareOrderDraft,
   recipientsForRestaurant,
+  notWalkInSql,
 } from '@restomatch/api';
 import {
   and,
@@ -182,6 +183,7 @@ export async function processOrderReminders(job: WorkerJob<OrderRemindersJob>) {
           ),
           sql`${sentOrCreated} >= ${startToday.toISOString()}::timestamptz`,
           sql`${sentOrCreated} < ${endToday.toISOString()}::timestamptz`,
+          notWalkInSql(), // a delivery that came without an order is not an order to the supplier
         ),
       );
     const orderedSet = new Set(orderedToday.map((r) => r.supplierId));
@@ -278,6 +280,7 @@ export async function processOrderReminders(job: WorkerJob<OrderRemindersJob>) {
         and(
           eq(purchaseOrders.restaurantId, restaurant.id),
           eq(purchaseOrders.status, 'draft'),
+          notWalkInSql(),
           inArray(purchaseOrders.source, ['manual', 'recurring']), // the buyer's own (or prepared) drafts, never a held import
           inArray(
             purchaseOrders.supplierId,

@@ -171,7 +171,7 @@ export function InvoiceCorrection({
     msg: string,
     res: {
       rematched: boolean;
-      rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' | 'credit_document';
+      rematchSkipped?: 'receipt_open' | 'no_lines' | 'refused' | 'awaiting_review' | 'credit_document' | 'delivery_note';
       headerRecomputed: boolean;
       totals: { totalExclVat: string | null; vatAmount: string | null; totalInclVat: string | null } | null;
     },
@@ -195,6 +195,8 @@ export function InvoiceCorrection({
           ? t('correction.rematchAwaitingReview')
         : res.rematchSkipped === 'credit_document'
           ? t('correction.rematchCreditDocument')
+        : res.rematchSkipped === 'delivery_note'
+          ? t('correction.rematchDeliveryNote')
           : t('correction.rematchLater');
     onOk(note ? `${msg} ${note}` : msg, true);
   };
@@ -414,6 +416,8 @@ export function InvoiceCorrection({
           >
             {held === 'credit_document'
               ? t('correction.rematchCreditDocument')
+              : held === 'delivery_note'
+              ? t('correction.rematchDeliveryNote')
               : held === 'awaiting_review'
                 ? t('correction.rematchAwaitingReview')
                 : t('correction.heldForCount')}

@@ -135,6 +135,8 @@ export const en: Shape<typeof he> = {
     cutoffsValue: '{count, plural, one {# supplier} other {# suppliers}}',
     invoiceLines: { label: 'Invoices waiting for you', verb: 'Review' },
     invoiceLinesValue: '{count, plural, one {# invoice} other {# invoices}}',
+    walkIn: { label: 'Goods that came without an order', verb: 'Review' },
+    walkInValue: '{count, plural, one {# delivery} other {# deliveries}}',
     exportLast: { label: 'Last export to the accountant', value: 'Not recorded yet', verb: 'Exports' },
     // W2-08 task spine.
     leakLink: 'Leak this month',
@@ -194,10 +196,6 @@ export const en: Shape<typeof he> = {
     items: '{count, plural, one {# item} other {# items}}',
     noDate: 'No delivery date',
     closedAt: 'Closed {time}',
-    noPo: {
-      title: 'Invoice without an order',
-      hint: 'Ask the manager to open an order.',
-    },
     empty: {
       title: 'No deliveries expected today',
       hint: 'Deliveries from orders with a delivery date show up here.',
