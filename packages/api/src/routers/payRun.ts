@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   confirmedCopySql,
   AWAITING_QUESTION_SQL,
+  isPurchaseSql,
   LEAK_EXCLUDED_TYPES,
   LEAK_FILTER,
   TOLERATED_SQL,
@@ -324,6 +325,8 @@ function unpaidInvoicesSql(rid: string, window: { start: string; end: string } |
         LEFT JOIN suppliers s ON s.id = i.supplier_id AND s.restaurant_id = ${rid}
         WHERE i.restaurant_id = ${rid}
           AND i.status <> 'paid'
+          -- A supplier's credit note (or a delivery note, a quote, a receipt) is not waiting to be paid.
+          AND ${isPurchaseSql('i')}
           -- AU-10: a paper a person ruled a copy is not waiting to be paid.
           AND NOT ${confirmedCopySql('i')}
           ${windowSql}

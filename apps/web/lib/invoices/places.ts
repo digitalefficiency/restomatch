@@ -191,7 +191,8 @@ export function viewPlaces(view: ViewParam | null): PlaceId[] | null {
 export type PlaceRowInput = Pick<
   InvoiceListRow,
   'id' | 'place' | 'tab' | 'state' | 'invoiceDate' | 'holding' | 'hasAllocation' | 'allocationMissing' | 'pageQuestionOpen'
->;
+> &
+  Partial<Pick<InvoiceListRow, 'notPurchase' | 'creditNote'>>;
 
 /**
  * Is the row in the view? A row with no place (an `included` page, G-09: its ₪ is its carrier's)
@@ -201,15 +202,16 @@ export type PlaceRowInput = Pick<
  * `paid` their places (`viewPlaces`); `noAllocation` its old set, every invoice with no number
  * that is not being read (`!hasAllocation && state !== 'in_ocr'`, the set `counts.noAllocation`
  * counts, which leaves an included page out too); `lines` and `intake` match no list row, so
- * `walk` falls back to the whole month.
+ * `walk` falls back to the whole month. A credit note whose credit is recorded has no place either, but
+ * nobody else carries its paper: the whole month lists it, so it can be opened.
  */
 export function inView(row: PlaceRowInput, view: ViewParam | null): boolean {
-  if (row.place == null) return false;
+  if (row.place == null) return view == null && row.creditNote === 'recorded';
   if (view == null) return true;
   if (isPlaceId(view)) return row.place === view;
   switch (view) {
     case 'noAllocation':
-      return !row.hasAllocation && row.state !== 'in_ocr';
+      return !row.hasAllocation && row.state !== 'in_ocr' && !row.notPurchase;
     case 'lines':
     case 'intake':
       return false;

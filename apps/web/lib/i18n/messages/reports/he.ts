@@ -64,7 +64,7 @@ export const he = {
     explainLink: 'כל שורה במספר, חשבונית אחרי חשבונית',
   },
   next: {
-    chaseOverdue: '{count, plural, one {בקשת זיכוי אחת} other {# בקשות זיכוי}} בלי תשובה 7+ ימים',
+    chaseOverdue: '{count, plural, one {בקשת זיכוי אחת מחכה} other {# בקשות זיכוי מחכות}} 7+ ימים',
     chaseOverdueCta: 'הכנת תזכורת',
     decideOpen: '{count, plural, one {פער אחד מחכה} other {# פערים מחכים}} להחלטה',
     decideOpenCta: 'לאישורים',

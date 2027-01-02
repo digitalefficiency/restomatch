@@ -7,7 +7,7 @@ const invoices = (n: number) => (n === 1 ? '1 invoice' : `${n} invoices`);
 const dot = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(' · ');
 const lines = (n: number) => (n === 1 ? '1 line' : `${n} lines`);
 
-/** English copy (glossary 7.11: "credit request", "no reply for 7+ days"). */
+/** English copy (glossary 7.11: "credit request", "waiting 7+ days"). */
 export const en: BriefCopy = {
   receiverMorning: {
     subject: (n) => (n === 1 ? 'Good morning · 1 delivery expected today' : `Good morning · ${n} deliveries expected today`),
@@ -27,7 +27,7 @@ export const en: BriefCopy = {
     caughtSubject: (n) => `End of day · ${gaps(n)} found today`,
     dueSoonHeld: (n) => `Invoices on hold with a due date in the next 2 days or passed: ${n}`,
     openReceiptsToday: (n) => `Goods receipts still open from today: ${n}`,
-    noReplyClaims: (n, ils) => `Credit requests with no reply for 7+ days: ${n} · ${ils}`,
+    noReplyClaims: (n, ils) => `Credit requests waiting 7+ days: ${n} · ${ils}`,
     intake: (n, h) => `Documents waiting for review: ${n} · oldest ${hours(h)}`,
     open: 'Open',
   },
@@ -58,7 +58,7 @@ export const en: BriefCopy = {
       page_question: (n) => `A page waiting for an answer: ${n}`,
     },
     vat: (n, ils, d) => `VAT at risk: ${invoices(n)} · ${ils} · nearest date ${d}`,
-    claims: (n, ils) => `Credit requests with no reply for 7+ days: ${n} · ${ils}`,
+    claims: (n, ils) => `Credit requests waiting 7+ days: ${n} · ${ils}`,
     eveningTitle: 'And waiting for you today',
     open: 'Open',
   },

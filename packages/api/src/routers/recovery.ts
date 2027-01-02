@@ -21,8 +21,11 @@ import { seesMoney } from '../lib/moneyVisibility';
 import { exportRecovery } from '../recovery/export';
 import { MAX_LETTER_TEXT, openClaimLetters, sendLetter, unsendLetter } from '../recovery/letters';
 import { supplierAnswers } from '../recovery/answers';
+import { recoveryTimings } from '../recovery/timings';
 import { recordReminder, supplierReminderDraft } from '../recovery/reminders';
 import { proposeCreditAllocation } from '../recovery/allocation';
+import { matchLinkedInvoice } from '../ingest/invoiceSupplier';
+import { confirmCreditDocumentRecorded, creditDocumentIsInvoice, creditDocuments, recordCreditDocument } from '../recovery/creditDocument';
 import { confirmCreditSuggestion, creditSuggestions } from '../recovery/creditSuggest';
 import { financeProcedure, memberProcedure } from '../trpc';
 import { router } from '../trpc';
@@ -305,6 +308,38 @@ export const recoveryRouter = router({
     .mutation(({ ctx, input }) =>
       confirmCreditSuggestion(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId }),
     ),
+
+  /** Median days from the gap to the credit, and per step, overall and per supplier. Read only, no amounts. */
+  timings: recoveryProcedure.query(({ ctx }) => recoveryTimings(ctx.db, ctx.session.restaurantId)),
+
+  /** The suppliers' credit notes that arrived as documents and wait for a press. Read only. */
+  creditDocuments: recoveryProcedure.query(({ ctx }) => creditDocuments(ctx.db, ctx.session.restaurantId)),
+
+  /** A person records the document as the supplier's credit, over the requests they left ticked. Sends nothing. */
+  recordCreditDocument: recoveryProcedure
+    .input(
+      z.object({
+        invoiceId: z.string().uuid(),
+        claimIds: z.array(z.string().uuid()).max(200),
+        expectedExclVatAgorot: z.number().int().positive().max(100_000_000_00),
+      }),
+    )
+    .mutation(({ ctx, input }) => recordCreditDocument(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
+
+  /** A person confirms that the document's credit is already on file (typed by hand): ties them, adds nothing. */
+  confirmCreditDocumentRecorded: recoveryProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => confirmCreditDocumentRecorded(ctx.db, ctx.session.restaurantId, { ...input, actorId: ctx.session.userId })),
+
+  /** A person rules it a regular invoice after all: it goes back to the normal route and into the sums. */
+  creditDocumentIsInvoice: recoveryProcedure
+    .input(z.object({ invoiceId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const { restaurantId, userId } = ctx.session;
+      const out = await creditDocumentIsInvoice(ctx.db, restaurantId, { invoiceId: input.invoiceId, actorId: userId });
+      if (out.matching) ctx.afterCommit((db) => matchLinkedInvoice(db, restaurantId, input.invoiceId));
+      return out;
+    }),
 
   /**
    * Hero tile: "₪ actually returned this month" — aggregate only, any member.

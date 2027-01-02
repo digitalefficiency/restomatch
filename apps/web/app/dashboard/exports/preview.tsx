@@ -20,7 +20,7 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
   const t = useT(accounting);
   const locale = useLocale();
   const q = trpc.exports.preview.useQuery({ from, to }, { staleTime: 30_000, retry: false });
-  if (q.isError || !q.data || (q.data.invoiceCount === 0 && q.data.excluded.length === 0)) return null;
+  if (q.isError || !q.data || (q.data.invoiceCount === 0 && q.data.excluded.length === 0 && q.data.recordedCredits === 0)) return null;
   const p = q.data;
   const n = (v: number) => formatNumber(v, locale);
 
@@ -40,16 +40,21 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
               <li key={g.reason} data-reason={g.reason} data-record className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-fg-secondary">
                 <span className="min-w-0 flex-1">
                   {t(`preview.reasons.${g.reason}`)}
-                  <span className="ms-2 text-sub tabular-nums text-fg-tertiary">{t('preview.count', { count: g.count })}</span>
+                  <span className="ms-2 text-sub tabular-nums text-fg-tertiary">{t(g.reason === 'creditNote' ? 'preview.documents' : 'preview.count', { count: g.count })}</span>
                 </span>
                 <Money agorot={g.totalInclVatAgorot} context="line" state="pending" />
-                <Link href={fixHref(g.reason, g.invoiceIds, g.count)} className="touch-target text-fg-link underline-offset-2 hover:underline" data-testid={`export-fix-${g.reason}`}>
+                <Link href={fixHref(g.reason, g.invoiceIds, g.count, p.creditsDesk)} className="touch-target text-fg-link underline-offset-2 hover:underline" data-testid={`export-fix-${g.reason}`}>
                   {t('preview.fix')}
                 </Link>
               </li>
             ))}
           </ul>
         </>
+      ) : null}
+      {p.recordedCredits > 0 ? (
+        <p className="mt-2 text-sub text-fg-secondary" data-testid="export-preview-credits" data-record>
+          {t('preview.recordedCredits', { count: p.recordedCredits })}
+        </p>
       ) : null}
       {p.missingBusinessId.count > 0 && p.missingBusinessId.supplierIds[0] ? (
         <p className="mt-2 text-sub text-fg-secondary" data-testid="export-preview-bizid" data-record>

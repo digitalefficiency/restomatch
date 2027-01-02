@@ -22,7 +22,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { can, financeProcedure, invoiceReaderProcedure, router } from '../trpc';
-import { confirmedCopySql } from '@restomatch/charts';
+import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
 import { canViewPrices } from '../lib/capabilities';
 import { isConfirmedCopy, readDuplicateOf } from '../lib/invoiceDedupe';
 import { readConsolidatedRaw } from '../match/consolidated';
@@ -35,6 +35,7 @@ import {
   invoiceStateOf,
   invoiceStatesForMonth,
   type InvoiceState,
+  type CreditNoteFact,
   type InvoiceStateRow,
 } from '../invoices/state';
 import {
@@ -158,7 +159,16 @@ export interface RegisterRow {
   consolidated: boolean;
   /** AU-10: a person ruled it a copy. It is listed, and no total of the month counts it. */
   confirmedCopy: boolean;
+  /** No purchase (a held credit note, delivery note, quote or receipt, or a recorded credit): listed, in no total. */
+  notPurchase: boolean;
+  /** A supplier's credit note: waiting for a person's press, or recorded. Null for every other document. */
+  creditNote: CreditNoteFact | null;
 }
+
+/** Its ₪ is in no sum of the register: another invoice carries it, or it is no purchase at all. */
+const isSummed = (r: Pick<RegisterRow, 'state' | 'confirmedCopy' | 'notPurchase'>) => r.state !== 'included' && !r.confirmedCopy && !r.notPurchase;
+/** The cross-cut "ללא מספר הקצאה": only an invoice that was read, and that the month sums. */
+const lacksAllocation = (r: RegisterRow) => !r.hasAllocation && r.state !== 'in_ocr' && isSummed(r);
 
 /**
  * INV-00 · an `invoices.list` row: the register row plus the facts every screen of the
@@ -249,6 +259,8 @@ async function registerRows(
       allocationRequired: allocationRequiredFor(m.invoiceDate, m.totalExclVat),
       consolidated: readConsolidatedRaw(m.ocrPayload) !== null,
       confirmedCopy: s.confirmedCopy,
+      notPurchase: s.notPurchase,
+      creditNote: s.creditNote,
     };
   });
 }
@@ -268,9 +280,9 @@ function countTabs(
 ): Record<RegisterTab, number> & { allocationMissing: number } {
   const out = Object.fromEntries(REGISTER_TABS.map((t) => [t, 0])) as Record<RegisterTab, number>;
   for (const r of rows) {
-    if (r.tab === 'included') continue; // G-09 (round 13 #5): counted at its carrier
+    if (r.tab === 'included') continue; // G-09 (round 13 #5): counted at its carrier; or a recorded credit
     out[r.tab] += 1;
-    if (!r.hasAllocation && r.state !== 'in_ocr' && !r.confirmedCopy) out.noAllocation += 1; // (included rows skipped above)
+    if (lacksAllocation(r)) out.noAllocation += 1;
   }
   out.intake = intake;
   // INV-00: `noAllocation` keeps its value (every invoice with no number); this one counts the
@@ -315,7 +327,7 @@ async function listRowsOf(
       place: placeOf(r.state, holding?.role ?? null, risk !== undefined),
       allocationMissing: risk !== undefined,
       allocationRequestedAt: risk?.requestedAt ?? null,
-      payBy: f ? payByOf(f, today) : null,
+      payBy: f && !r.notPurchase ? payByOf(f, today) : null,
       pageQuestionOpen: paged.has(r.id),
     };
   });
@@ -351,7 +363,7 @@ export function placesOf(rows: readonly InvoiceListRow[]): PlaceSummary[] {
       id,
       count: inPlace.length,
       openCount,
-      totalInclVatAgorot: inPlace.reduce((n, r) => n + (r.confirmedCopy ? 0 : r.totalInclVatAgorot), 0),
+      totalInclVatAgorot: inPlace.reduce((n, r) => n + (isSummed(r) ? r.totalInclVatAgorot : 0), 0),
       openAgorot,
       worstSeverity: worst,
       consolidatedCount: inPlace.filter((r) => r.consolidated).length,
@@ -451,7 +463,7 @@ export const invoicesRouter = router({
       const visible = !input.tab
         ? rows
         : input.tab === 'noAllocation'
-          ? rows.filter((r) => !r.hasAllocation && r.state !== 'in_ocr' && r.state !== 'included' && !r.confirmedCopy)
+          ? rows.filter(lacksAllocation)
           : input.tab === 'intake'
             ? []
             : rows.filter((r) => r.tab === input.tab);
@@ -461,8 +473,8 @@ export const invoicesRouter = router({
         /** Σ visible rows, integer agorot (the TotalsRow). */
         // G-09 (round 13 #5): an "included" page is shown, never summed — its ₪ is the carrier's.
         totals: {
-          totalInclVatAgorot: visible.reduce((s, r) => s + (r.state === 'included' || r.confirmedCopy ? 0 : r.totalInclVatAgorot), 0),
-          gapAgorot: visible.reduce((s, r) => s + (r.state === 'included' || r.confirmedCopy ? 0 : r.gapAgorot), 0),
+          totalInclVatAgorot: visible.reduce((s, r) => s + (isSummed(r) ? r.totalInclVatAgorot : 0), 0),
+          gapAgorot: visible.reduce((s, r) => s + (isSummed(r) ? r.gapAgorot : 0), 0),
         },
         /**
          * INV-00 · the places of the month for the caller's role, every place with its count (zeros
@@ -747,6 +759,9 @@ export const invoicesRouter = router({
       duplicateOf: dup ? { invoiceNumber: dup.invoiceNumber } : null,
       /** AU-10: a person ruled it a copy: the screen says so and offers only the undo. */
       confirmedCopy: isConfirmedCopy(inv.ocrPayload),
+      /** No purchase, and which credit note it is (as on the list row): nothing here is paid. */
+      notPurchase: state?.notPurchase ?? false,
+      creditNote: state?.creditNote ?? null,
       hasAllocation: hasAllocation(inv.allocationNumber),
       hasImage: inv.hasImage === true,
       ocrConfidence: num(inv.ocrConfidence),
@@ -811,8 +826,8 @@ export const invoicesRouter = router({
       /** The rows the approvals desk shows for this invoice (`openCount` also counts the ₪0 twin and keeps its value). */
       // The same definition as `holding.openCount` (the desk's rows on every run of the invoice).
       queueOpenCount: (money ? (holding?.openCount ?? 0) : null) as number | null,
-      /** Held, payable, paid or being read, in the pay run's terms, with the reasons. */
-      payment: (state && facts && facts.openPage != null
+      /** Held, payable, paid or being read, in the pay run's terms, with the reasons. Null for what is no purchase. */
+      payment: (state && !state.notPurchase && facts && facts.openPage != null
         ? paymentOf(state, { ...facts, openPage: facts.openPage }, ctx.session.role, payRunRisk ? payRunRisk.vatAgorot / 100 : null)
         : null) as Payment | null,
       /** The allocation number: required, the number, valid, missing (the pay run's rule), the VAT at risk. */
@@ -820,7 +835,7 @@ export const invoicesRouter = router({
         ? allocationOf(facts, allocationRequiredFor(inv.invoiceDate, inv.totalExclVat), missingVatAgorot, risk?.requestedAt ?? null)
         : null) as Allocation | null,
       /** The pay run's date (`computeDueDate`) and whether it has passed, or null when unknown. */
-      payBy: (facts ? payByOf(facts, jerusalemDayKey(new Date())!) : null) as PayBy | null,
+      payBy: (facts && !state?.notPurchase ? payByOf(facts, jerusalemDayKey(new Date())!) : null) as PayBy | null,
       /**
        * The order's date as the approvals desk shows it (`COALESCE(purchase_orders.sent_at,
        * created_at)`, the queue row's `poDate`), so both screens print the same date.
@@ -897,6 +912,8 @@ export const invoicesRouter = router({
           eq(invoices.restaurantId, rid),
           // AU-10: a confirmed copy waits for nobody.
           sql`${invoices.status} <> 'paid' AND NOT ${confirmedCopySql('invoices')}`,
+          // A credit note whose credit is recorded waits for nobody.
+          sql`NOT (${creditNoteDocumentSql('invoices')} AND ${creditNoteRecordedSql('invoices')})`,
           sql`(
             (${failed} AND ${noLines})
             OR ${scannedNoLines}

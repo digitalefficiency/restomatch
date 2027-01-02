@@ -36,7 +36,7 @@ import {
 import { and, desc, discrepancies, eq, invoices, matchRuns, restaurants, sql, suppliers, type Database, type UserRole } from '@restomatch/db';
 import { enqueueMatchInvoice } from '@restomatch/queue';
 import { sendBrief } from '../lib/briefSend';
-import { computeInvoiceLeak } from '@restomatch/charts';
+import { computeInvoiceLeak, creditNoteDocumentSql, creditNoteRecordedSql } from '@restomatch/charts';
 import { runMatch, type MatchOutput } from '@restomatch/matching';
 import { makeWorker, type WorkerJob } from '../queue';
 import { appBaseUrl } from '../lib/notifyHelpers';
@@ -373,6 +373,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
                or coalesce(i.ocr_payload -> 'raw' -> 'manualLines' = 'true'::jsonb, false)) as hand_entered,
              coalesce(i.ocr_payload -> 'raw' -> 'reviewReasons', '[]'::jsonb) ?| ${LINK_HOLD_REASONS} as question_reason,
              coalesce((i.ocr_payload -> 'raw') ? 'paidWith', false) as included,
+             (${creditNoteDocumentSql('i')} or ${creditNoteRecordedSql('i')}) as credit_document,
              ${groupNowSql}
         from invoices i where i.id = ${invoiceId}::uuid and i.restaurant_id = ${restaurantId}
        for no key update
@@ -384,6 +385,7 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
       hand_entered: boolean;
       question_reason: boolean;
       included: boolean;
+      credit_document: boolean;
       group_now: string[];
       group_held: boolean;
       group_lines_short: boolean;
@@ -392,6 +394,9 @@ async function matchInvoiceOnce(db: Database, data: MatchInvoiceJob): Promise<Ma
     // G-09 (round 12 #7): "checked together" into another invoice while this job was
     // matching (the answer takes this row lock too) — never a second run for its lines.
     if (race.included) return 'included' as const;
+    // A supplier's credit note waits for a person on the credits desk, and one that is recorded
+    // stays a credit: a run would turn it into a purchase with a leak.
+    if (race.credit_document) return 'awaiting_review' as const;
     // G-09 (round 13 #2): the group this input was built from changed meanwhile (an undo, a
     // new answer): never persist a run of a stale document. The pending stamp stays — the
     // change that moved the group re-matches it (or the sweep does).

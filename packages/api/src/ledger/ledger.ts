@@ -1,4 +1,4 @@
-import { confirmedCopySql, computeLeakBreakdown, computeLeakGrouped } from '@restomatch/charts';
+import { confirmedCopySql, computeLeakBreakdown, computeLeakGrouped, isPurchaseSql } from '@restomatch/charts';
 import { eq, restaurants, sql, type Database } from '@restomatch/db';
 import { decimalToScaled } from '../orders/document/build';
 import { claimableLines, sumClaims } from '../lib/claims';
@@ -103,6 +103,7 @@ async function loadInvoices(
     FROM invoices
     WHERE restaurant_id = ${restaurantId}::uuid AND status <> 'ocr_pending'
       AND NOT ${confirmedCopySql('invoices')}
+      AND ${isPurchaseSql('invoices')}
       AND invoice_date >= ${from.toISOString()}::timestamptz AND invoice_date < ${to.toISOString()}::timestamptz
       ${supplierCond}
     ORDER BY invoice_date DESC, invoice_number

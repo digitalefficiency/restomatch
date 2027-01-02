@@ -30,7 +30,7 @@ export interface EveningInput extends BriefContext {
   dueSoonHeld?: { count: number } | null;
   /** `goods_receipts.status = 'pending'` created today. No ₪. */
   openReceiptsToday?: { count: number } | null;
-  /** AU-03 `findOverdue`: credit requests with no reply for 7+ days. Count + ₪ only, no supplier list. */
+  /** AU-03 `findOverdue`: credit requests waiting 7+ days, answered or not. Count + ₪ only, no supplier list. */
   noReplyClaims?: { count: number; agorot: number; basis: OneBasis } | null;
   /** `eveningIntake(await intakeAttention(…), now)` (AU-02; owner/manager only). */
   intake?: { count: number; oldestHours: number } | null;

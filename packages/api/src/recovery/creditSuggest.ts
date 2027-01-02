@@ -121,7 +121,8 @@ const rowsOf = (res: unknown) =>
   (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as Array<Record<string, unknown>>;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
 
-async function openClaimsFor(db: Database, restaurantId: string, supplierIds: string[]): Promise<OpenClaimForCredit[]> {
+/** The supplier's open requests measured before VAT, oldest first. */
+export async function openClaimsFor(db: Database, restaurantId: string, supplierIds: string[]): Promise<OpenClaimForCredit[]> {
   if (supplierIds.length === 0) return [];
   const res = await db.execute(sql`
     SELECT c.id, c.supplier_id, c.status, c.amount_agorot, c.credited_agorot, c.claimed_at,

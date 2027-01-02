@@ -14,7 +14,7 @@ import { singleKeysEnabled, useIsNarrow, usePrefs } from '@/lib/prefs';
 import { COLUMN_IDS, columnsShown, registerColumns } from './columns';
 import { listCsv } from './export';
 import { countLine, supplierOptions, type SupplierOption } from './filter';
-import { listTotals } from './gaps';
+import { invoiceCount, listTotals } from './gaps';
 import { earlierText, headlineAction, headlineOf } from './headline';
 import { invoiceHref, monthHref } from './links';
 import { ListBar } from './list-bar';
@@ -284,6 +284,7 @@ export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam }:
     [month, view, query, supplier, sel, url.page],
   );
   const totals = useMemo(() => listTotals(shown), [shown]);
+  const monthCount = useMemo(() => invoiceCount(month), [month]);
 
   // A phone draws the first eight rows, and all of them once asked (or when the open one is further down).
   // Paper holds every row, over their sum.
@@ -298,8 +299,8 @@ export function RegisterClient({ sent, intakeOn, releases, viewer, monthParam }:
   const density: Density = url.density ?? prefs.tableDensity;
   const columns = columnsShown(url.cols);
   const count = {
-    desk: countLine({ shown: shown.length, total: month.length, whole }, locale),
-    phone: countLine({ shown: shown.length, total: month.length, whole, phoneRows: phoneAll ? null : PHONE_ROWS }, locale),
+    desk: countLine({ shown: totals.count, total: monthCount, whole }, locale),
+    phone: countLine({ shown: totals.count, total: monthCount, whole, phoneRows: phoneAll ? null : PHONE_ROWS }, locale),
   };
 
   /* ── Focus, after the change is on screen ─────────────────────────────────────────────────── */

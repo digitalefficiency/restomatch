@@ -147,3 +147,12 @@ describe('drawnState: a paper ruled a copy is settled, not a question (AU-10)', 
     expect(drawnState('paid', null, true).key).toBe('state.paid');
   });
 });
+
+describe("drawnState: a supplier's credit note waits for its recording, not for an order", () => {
+  it('waiting is grey with a clock, recorded is a quiet word', () => {
+    expect(drawnState('awaiting_link', null, false, 'waiting')).toEqual({ key: 'creditWaiting', look: { tone: 'wait', pill: true, icon: 'clock' } });
+    expect(drawnState('included', null, false, 'recorded')).toEqual({ key: 'creditRecorded', look: { tone: 'quiet', pill: false, icon: null } });
+    expect(drawnState('held_duplicate', null, false, 'waiting').key).toBe('state.held_duplicate');
+    expect(drawnState('awaiting_link', null).key).toBe('state.awaiting_link');
+  });
+});

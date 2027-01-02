@@ -1,5 +1,5 @@
 import { sql, type Database } from '@restomatch/db';
-import { confirmedCopySql, includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
+import { confirmedCopySql, creditNoteDocumentSql, creditNoteRecordedSql, heldNonPurchaseSql, includedInLiveCarrierSql, invoiceLeakStateCte, LEAK_FILTER, monthInvoicesCte, scanAwaitingCountSql, TOLERATED_SQL } from '@restomatch/charts';
 import type { SQL } from 'drizzle-orm';
 import { discrepancyDecidableSql, duplicateHoldingSql } from '../lifecycle/predicates';
 import { releaseStandings } from '../match/consolidatedRelease';
@@ -17,12 +17,14 @@ import { releaseStandings } from '../match/consolidatedRelease';
  * First match wins:
  *   paid           invoices.status = paid (a person's payment decision)
  *   included       G-09: "checked together" into another invoice of the same document —
- *                  its ₪ is the carrier's; in no money tab and no register total
+ *                  its ₪ is the carrier's; in no money tab and no register total. Also a credit
+ *                  note whose credit is recorded: it is in the credits, and waits for nobody
  *   awaiting_count no match run yet and the OCR held it for its receipt's count (#94)
  *   in_ocr         still in OCR (ocr_pending)
  *   held_duplicate a live duplicate finding (open/escalated/accepted): "don't pay this copy"
  *   awaiting_link  no PO link yet: no match run, or an open UNORDERED_ARRIVAL (T4), but for a consolidated
- *                  invoice a person released for payment (`withReleases`, match/consolidatedRelease.ts)
+ *                  invoice a person released for payment (`withReleases`, match/consolidatedRelease.ts).
+ *                  Also a held document that is no purchase: a person decides what it is
  *   flagged_open   an undecided (open/escalated) real leak finding (T2)
  *   claim_open     an accepted real finding: a credit to ask for
  *   approved       approved for payment, nothing left open
@@ -69,7 +71,13 @@ export interface InvoiceStateRow {
   acceptedFinding: boolean;
   /** AU-10: a person ruled it the same paper as another invoice. It waits for nobody and is in no sum. */
   confirmedCopy: boolean;
+  /** A held credit note, delivery note, quote or receipt, or a recorded credit: in no sum (charts `heldNonPurchaseSql`). */
+  notPurchase: boolean;
+  /** A supplier's credit note: it waits for a person's press on the credits desk, or its credit is recorded. */
+  creditNote: CreditNoteFact | null;
 }
+
+export type CreditNoteFact = 'waiting' | 'recorded';
 
 /**
  * SQL: defines `st` from a `per` CTE (W2-09a's shape: id, status, total,
@@ -98,7 +106,10 @@ export function invoiceStateCte(restaurantId: string): SQL {
         ${finding(sql`${LEAK_FILTER} AND ${discrepancyDecidableSql(sql`d.resolution_status`)} AND ABS(d.delta_amount) > 0`)} AS open_finding,
         -- G-14 Q3 / owner M7: a tolerance row the engine auto-approved is waived — never "claim_open".
         ${finding(sql`${LEAK_FILTER} AND d.resolution_status = 'accepted' AND NOT ${TOLERATED_SQL} AND d.type <> 'DUPLICATE_INVOICE' AND ABS(d.delta_amount) > 0`)} AS accepted_finding,
-        ${confirmedCopySql('si')} AS confirmed_copy
+        ${confirmedCopySql('si')} AS confirmed_copy,
+        ${heldNonPurchaseSql('si')} AS not_purchase,
+        ${creditNoteDocumentSql('si')} AS credit_document,
+        ${creditNoteRecordedSql('si')} AS credit_recorded
       FROM per
       JOIN invoices si ON si.id = per.id AND si.restaurant_id = ${restaurantId}
     ),
@@ -106,8 +117,9 @@ export function invoiceStateCte(restaurantId: string): SQL {
       SELECT st0.*,
         CASE
           WHEN status = 'paid' THEN 'paid'
-          WHEN included THEN 'included'
+          WHEN included OR credit_recorded THEN 'included'
           WHEN confirmed_copy AND status <> 'ocr_pending' THEN 'held_duplicate'
+          WHEN not_purchase AND NOT duplicate THEN 'awaiting_link'
           WHEN awaiting_count THEN 'awaiting_count'
           WHEN status = 'ocr_pending' THEN 'in_ocr'
           WHEN duplicate THEN 'held_duplicate'
@@ -127,6 +139,8 @@ const money = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
 
 function rowOf(r: Row): InvoiceStateRow {
   const confirmedCopy = r.confirmed_copy === true;
+  const notPurchase = r.not_purchase === true;
+  const creditNote = r.credit_recorded === true ? 'recorded' : r.credit_document === true && !confirmedCopy ? 'waiting' : null;
   return {
     invoiceId: String(r.id),
     state: String(r.state) as InvoiceState,
@@ -134,12 +148,14 @@ function rowOf(r: Row): InvoiceStateRow {
     totalInclVat: money(r.total),
     leakIls: money(r.leak),
     checked: r.checked === true,
-    pendingLink: r.pending_link === true && !confirmedCopy,
-    awaitingCount: r.awaiting_count === true && !confirmedCopy,
+    pendingLink: r.pending_link === true && !confirmedCopy && !notPurchase,
+    awaitingCount: r.awaiting_count === true && !confirmedCopy && !notPurchase,
     duplicate: r.duplicate === true || confirmedCopy,
     openFinding: r.open_finding === true,
     acceptedFinding: r.accepted_finding === true,
     confirmedCopy,
+    notPurchase,
+    creditNote,
   };
 }
 
@@ -157,7 +173,7 @@ async function withReleases(db: Database, restaurantId: string, raw: readonly Ro
   return raw.map((r) => {
     const row = rowOf(r);
     const release = standing?.get(row.invoiceId);
-    if (!release) return row;
+    if (!release || row.notPurchase) return row;
     if (release === 'held') return { ...row, pendingLink: true, state: PAST_LINK.has(row.state) ? 'awaiting_link' : row.state };
     const past = row.openFinding ? 'flagged_open' : row.acceptedFinding ? 'claim_open' : row.status === 'approved' ? 'approved' : 'clean';
     return { ...row, pendingLink: false, state: row.state === 'awaiting_link' ? past : row.state };

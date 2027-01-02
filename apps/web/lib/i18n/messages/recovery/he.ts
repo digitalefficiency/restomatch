@@ -127,7 +127,7 @@ export const he = {
   },
   followUp: {
     sendTo: 'שלחו {count, plural, one {לספק אחד} other {ל-# ספקים}}',
-    waiting: '{count} בלי תשובה {days}+ ימים · {amount}',
+    waiting: '{count, plural, one {אחת מחכה} other {# מחכות}} {days}+ ימים · {amount}',
     waitingCta: 'להכנת תזכורות לספקים',
   },
   countdown: {
@@ -256,6 +256,32 @@ export const he = {
     open: 'דף לספק',
   },
   period: { label: 'תקופה:', all: 'הכול', month: 'החודש', last: 'החודש שעבר', d90: '90 יום' },
+  /** A supplier's credit note that arrived as a document: one press records it, or returns it to the invoices. */
+  creditDocument: {
+    title: 'זיכויים שהגיעו ומחכים לרישום',
+    arrived: 'הגיע ב-{date}',
+    open: 'פתחו את המסמך',
+    fits: 'על אילו בקשות הזיכוי?',
+    approve: 'אשרו זיכוי {amount}',
+    isInvoice: 'זו חשבונית רגילה',
+    noSupplier: 'בחרו ספק במסמך לפני הרישום.',
+    noAmount: 'לא נקרא סכום, בדקו את המסמך.',
+    copy: 'המספר מופיע גם במסמך אחר, תקנו אותו אם נקרא לא נכון.',
+    typed: 'הזיכוי הזה כבר נרשם אצלכם.',
+    confirm: 'סמנו כרשום',
+    recorded: 'הזיכוי נרשם.',
+    returned: 'המסמך חזר לחשבוניות ונספר.',
+    changed: 'המסמך השתנה, רעננו ובדקו שוב.',
+    failed: 'הפעולה לא נשמרה, נסו שוב.',
+  },
+  timings: {
+    title: 'כמה זמן לוקח זיכוי',
+    hint: 'כמה ימים עוברים בדרך כלל מהפער ועד הזיכוי, בבקשות שנסגרו.',
+    all: 'כל הספקים',
+    days: '{days, plural, =0 {פחות מיום} one {יום אחד} two {יומיים} other {# ימים}}',
+    none: 'עוד לא נמדד',
+    step: { decision: 'עד ההחלטה', letter: 'עד המכתב', answer: 'עד התשובה', credit: 'עד הזיכוי' },
+  },
   creditForm: {
     docLegend: 'איזה מסמך הגיע?',
     doc: { invoice: 'חשבונית זיכוי', note: 'תעודת זיכוי' },
@@ -312,7 +338,7 @@ export const he = {
     emailFrame: 'תצוגת המייל',
   },
   next: {
-    chaseOverdue: 'לתזכר על {count, plural, one {בקשת זיכוי אחת} other {# בקשות זיכוי}} בלי תשובה 7+ ימים ({amount})',
+    chaseOverdue: 'לתזכר על {count, plural, one {בקשת זיכוי אחת שמחכה} other {# בקשות זיכוי שמחכות}} 7+ ימים ({amount})',
     decideOpen: 'להחליט על {count, plural, one {פער פתוח אחד} other {# פערים פתוחים}} ({amount})',
     sendClaims: '{count, plural, one {לשלוח מכתב בקשת זיכוי על פער אחד} other {לשלוח מכתבי בקשת זיכוי על # פערים}} ({amount})',
     linkPending: 'לשייך {count, plural, one {חשבונית ממתינה אחת} other {# חשבוניות ממתינות}} להזמנה',
