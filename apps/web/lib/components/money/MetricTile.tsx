@@ -67,7 +67,7 @@ export function MetricTile({
         {icon ? <span className="shrink-0 text-muted">{icon}</span> : null}
       </div>
       {loading ? (
-        <Skeleton variant="metric" />
+        <Skeleton delayed variant="metric" />
       ) : unavailable ? (
         <p className="text-body-sm text-muted">{unavailable}</p>
       ) : (

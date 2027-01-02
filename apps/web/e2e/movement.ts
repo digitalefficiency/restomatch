@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /**
  * What moves on a screen after it was drawn. A part that arrives late has its room from the first frame, so nothing a
@@ -65,17 +65,27 @@ function sampler() {
 }
 
 export interface Movement {
-  /** From now on every answer the page asks for waits this long. */
-  hold(ms: number): void;
+  /** From now on every answer the page asks for waits this long, and with `fails` it is an error. */
+  hold(ms: number, answer?: { fails?: boolean }): void;
   /** Forgets what moved until now. */
   forget(): Promise<void>;
-  /** Waits until every answer is there, and lists what moved: how far down (or aside), how many parts, and the first of them. */
+  /** What moved until now: how far down (or aside), how many parts, and the first of them. */
+  soFar(): Promise<string[]>;
+  /** The same, once every answer is there. */
   found(): Promise<string[]>;
+}
+
+/** The server's own error, once for every question of the batch. */
+function refuse(route: Route) {
+  const questions = new URL(route.request().url()).pathname.split(',');
+  const error = { json: { message: 'e2e', code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 } } };
+  return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify(questions.map(() => ({ error }))) });
 }
 
 /** To be called before the page opens. */
 export async function watchMovement(page: Page): Promise<Movement> {
   let wait = 0;
+  let fails = false;
   let open = 0;
   let last = Date.now();
   const asked = (url: string) => /\/api\/trpc\/|[?&]_rsc=/.test(url);
@@ -91,27 +101,32 @@ export async function watchMovement(page: Page): Promise<Movement> {
   page.on('requestfailed', (r) => done(r.url()));
   await page.route('**/api/trpc/**', async (route) => {
     if (wait) await new Promise((go) => setTimeout(go, wait));
-    await route.continue().catch(() => {});
+    await (fails ? refuse(route) : route.continue()).catch(() => {});
   });
   await page.addInitScript(sampler);
+  const soFar = async () => {
+    const jumps = await page.evaluate(() => (window as unknown as { __watch: Watch }).__watch.jumps);
+    return jumps
+      .sort((a, b) => Math.abs(b.by) - Math.abs(a.by))
+      .slice(0, 3)
+      .map((j) => `${j.by > 0 ? '+' : ''}${j.by}px${j.aside ? ` aside ${j.aside}px` : ''}, ${j.count} parts from ${j.first}`);
+  };
   return {
-    hold(ms) {
+    hold(ms, answer) {
       wait = ms;
+      fails = answer?.fails ?? false;
     },
     async forget() {
       await page.evaluate(() => (window as unknown as { __watch: Watch }).__watch.reset());
     },
+    soFar,
     async found() {
       last = Date.now();
       // A second round of questions may follow the first answers (a price after the quantities), so the end is a quiet while.
       for (const end = Date.now() + 30_000; Date.now() < end; await page.waitForTimeout(50)) {
         if (open <= 0 && Date.now() - last > 800) break;
       }
-      const jumps = await page.evaluate(() => (window as unknown as { __watch: Watch }).__watch.jumps);
-      return jumps
-        .sort((a, b) => Math.abs(b.by) - Math.abs(a.by))
-        .slice(0, 3)
-        .map((j) => `${j.by > 0 ? '+' : ''}${j.by}px${j.aside ? ` aside ${j.aside}px` : ''}, ${j.count} parts from ${j.first}`);
+      return soFar();
     },
   };
 }

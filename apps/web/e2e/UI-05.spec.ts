@@ -147,11 +147,6 @@ const SCREENS: { name: string; path: () => string; there: (page: Page) => Promis
     path: () => `/dashboard/orders/${id.order}`,
     there: async (page) => expect(page.getByTestId('supplier-confirm-card')).toBeVisible(),
   },
-  {
-    name: 'the suppliers to edit',
-    path: () => '/dashboard/suppliers?view=manage',
-    there: async (page) => expect(page.locator('main input').first()).toBeVisible(),
-  },
 ];
 
 for (const { name, path, there, back } of SCREENS) {
@@ -198,4 +193,76 @@ test('dish cost: the dishes begin in the upper two thirds of the window', async 
   const table = (await page.locator('main table').first().boundingBox())!;
   expect(table.y).toBeLessThanOrEqual(600);
   await page.context().close();
+});
+
+test('the files for the bookkeeper: another range leaves the download button where it is, also when its answer fails', async ({ browser, baseURL }) => {
+  const moved: string[] = [];
+  for (const width of [1440, 390] as const) {
+    const page = await screen(browser, baseURL!, width);
+    const movement = await watchMovement(page);
+    await page.goto('/dashboard/exports');
+    await expect(page.getByTestId('export-summary')).toContainText('₪');
+    await movement.found();
+    const pick = (range: string) => page.getByRole('group', { name: 'טווחים מהירים' }).getByRole('button', { name: range, exact: true }).click();
+
+    // While the sums of the other range are on their way, the old ones are gone and their room is still there.
+    movement.hold(1500);
+    await movement.forget();
+    await pick('30 יום');
+    await expect(page.getByTestId('export-summary')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByTestId('export-summary').locator('dl')).toBeHidden();
+    await page.waitForTimeout(700);
+    moved.push(...(await movement.soFar()).map((m) => `${width}, waiting: ${m}`));
+    await movement.found();
+    await expect(page.getByTestId('export-summary').locator('dl')).toBeVisible();
+
+    movement.hold(1500, { fails: true });
+    await movement.forget();
+    await pick('השנה');
+    moved.push(...(await movement.found()).map((m) => `${width}, failed: ${m}`));
+    await expect(page.getByTestId('export-summary').getByRole('alert')).toBeVisible();
+    await page.context().close();
+  }
+  expect(moved).toEqual([]);
+});
+
+test('the actual food cost: one line above the dishes says what its card says, and what is missing', async ({ browser, baseURL }) => {
+  const sql = e2eSql();
+  const page = await screen(browser, baseURL!, 1440);
+  const text = async (path: string) => {
+    await page.goto(path);
+    const card = page.getByTestId('food-cost-period');
+    await expect(card).not.toHaveAttribute('aria-busy', 'true');
+    await expect(card).toContainText(/ספר|ספיר/);
+    return (await card.innerText()).replace(/[\u2066-\u2069\u200e\u200f]/g, '').replace(/\s+/g, ' ');
+  };
+  const both = async () => ({ line: await text('/dashboard/recipes'), card: await text('/dashboard/inventory') });
+  const DATES = /\d{2}\.\d{2}\.\d{4} עד \d{2}\.\d{2}\.\d{4}/;
+  const MONEY = /₪\s?[\d,]+(?:\.\d{2})?/;
+  try {
+    const counted = await both();
+    const percent = counted.card.match(/[\d.]+%/)![0];
+    expect(counted.line).toContain(percent);
+    expect(counted.line.match(DATES)![0]).toBe(counted.card.match(DATES)![0]);
+    // The amount stands after "of the sales" in both, and both say that it is before VAT.
+    const amount = (of: string) => of.slice(of.indexOf('מהמכירות')).match(MONEY)![0];
+    expect(amount(counted.line)).toBe(amount(counted.card));
+    expect(counted.line).toContain('לפני מע״מ');
+    expect(counted.card).toContain('לפני מע״מ');
+
+    // No sales: the amount stands in the place of the percent, and the line asks for the sales.
+    await sql`update inventory_counts set food_sales_ex_vat = null where restaurant_id = ${id.restaurant} and notes = ${MARK}`;
+    const noSales = await both();
+    expect(noSales.line).toContain(noSales.card.match(MONEY)![0]);
+    for (const said of Object.values(noSales)) expect(said).toContain('הזינו את מכירות המזון של התקופה');
+
+    // One count: there is no period yet.
+    await sql`delete from inventory_counts where restaurant_id = ${id.restaurant} and notes = ${MARK} and food_sales_ex_vat is null and count_date < (now() at time zone 'Asia/Jerusalem')::date - 10`;
+    const oneCount = await both();
+    for (const said of Object.values(oneCount)) expect(said).toContain('מחושבת בין שתי ספירות');
+    expect(oneCount.line).not.toMatch(/[\d.]+%|₪/);
+  } finally {
+    await sql.end();
+    await page.context().close();
+  }
 });

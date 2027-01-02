@@ -32,7 +32,7 @@ export function OrderDocumentPreview({ input, className }: { input: PreviewInput
       <LatePart
         label={t('preview.loading')}
         wait={<Skeleton delayed className="h-44" />}
-        error={q.isError ? <p className="text-xs text-subtle">{t('preview.unavailable')}</p> : null}
+        error={q.isLoadingError ? <p className="text-xs text-subtle">{t('preview.unavailable')}</p> : null}
       >
         {q.data ? (
           <pre

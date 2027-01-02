@@ -33,7 +33,7 @@ export function ProcurementProviders() {
             <Skeleton delayed className="h-[6.75rem] rounded-card" />
           </div>
         }
-        error={providers.isError ? <LateError error={providers.error} retry={providers.refetch} /> : null}
+        error={providers.isLoadingError ? <LateError error={providers.error} retry={providers.refetch} /> : null}
       >
         {providers.data ? (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -90,7 +90,7 @@ export function ProcurementProviders() {
                 ))}
               </div>
             }
-            error={preview.isError ? <LateError error={preview.error} retry={preview.refetch} /> : null}
+            error={preview.isLoadingError ? <LateError error={preview.error} retry={preview.refetch} /> : null}
           >
             {preview.data ? (
               <ul className="divide-y divide-line/60 text-sm">

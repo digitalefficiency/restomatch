@@ -11,7 +11,7 @@ import { accounting } from '@/lib/i18n/messages/accounting';
 import { trpc } from '@/lib/trpc/client';
 import { fixHref } from './fix-href';
 
-type Preview = inferRouterOutputs<AppRouter>['exports']['preview'];
+type PreviewAnswer = inferRouterOutputs<AppRouter>['exports']['preview'];
 
 /**
  * W3-05b · the rest of the pre-download preview, under W2-14's summary (which
@@ -31,7 +31,7 @@ export function ExportPreview({ from, to }: { from: string; to: string }) {
   );
 }
 
-function Preview({ p }: { p: Preview }) {
+function Preview({ p }: { p: PreviewAnswer }) {
   const t = useT(accounting);
   const locale = useLocale();
   const n = (v: number) => formatNumber(v, locale);

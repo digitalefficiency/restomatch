@@ -174,7 +174,7 @@ export function PosImport() {
       <h3 className="mb-2 mt-5 text-sm font-semibold text-ink">{t('pos.history')}</h3>
       <LatePart
         wait={<Skeleton delayed className="h-11" />}
-        error={imports.isError ? <LateError error={imports.error} retry={imports.refetch} /> : null}
+        error={imports.isLoadingError ? <LateError error={imports.error} retry={imports.refetch} /> : null}
       >
         {!imports.data ? null : imports.data.length === 0 ? (
           <p className="text-sm text-subtle">{t('pos.none')}</p>

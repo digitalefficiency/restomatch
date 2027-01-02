@@ -29,22 +29,23 @@ export default async function NotificationsPage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <SectionHeader title={t('pwa.notify.title')} subtitle={t('pwa.notify.subtitle')} />
       <Seeded>
-        <NotificationsClient />
+        <NotificationsClient>
+          {viewer.seesRestaurant ? (
+            <Card elevated>
+              <h3 className="mb-1 text-heading-sm">{ta('preview.linkTitle')}</h3>
+              <p className="mb-3 text-body text-muted">{ta('preview.linkHint')}</p>
+              <LinkButton
+                href="/dashboard/settings/notifications/digest-preview"
+                variant="secondary"
+                size="lg"
+                icon={<Mail className="h-5 w-5" aria-hidden="true" />}
+              >
+                {ta('preview.link')}
+              </LinkButton>
+            </Card>
+          ) : null}
+        </NotificationsClient>
       </Seeded>
-      {viewer.seesRestaurant ? (
-        <Card elevated>
-          <h3 className="mb-1 text-heading-sm">{ta('preview.linkTitle')}</h3>
-          <p className="mb-3 text-body text-muted">{ta('preview.linkHint')}</p>
-          <LinkButton
-            href="/dashboard/settings/notifications/digest-preview"
-            variant="secondary"
-            size="lg"
-            icon={<Mail className="h-5 w-5" aria-hidden="true" />}
-          >
-            {ta('preview.link')}
-          </LinkButton>
-        </Card>
-      ) : null}
     </div>
   );
 }

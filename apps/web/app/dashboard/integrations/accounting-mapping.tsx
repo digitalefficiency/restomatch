@@ -98,7 +98,7 @@ export function AccountingMapping({ canEdit, refused }: { canEdit: boolean; refu
               </div>
             </Card>
           }
-          error={q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}
+          error={q.isLoadingError ? <LateError error={q.error} retry={q.refetch} /> : null}
         >
           {form && q.data ? (
             <form

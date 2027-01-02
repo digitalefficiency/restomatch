@@ -71,7 +71,7 @@ export function ImportHistory({ supplierId }: { supplierId: string }) {
       </h2>
       <LatePart
         wait={<Skeleton delayed className="h-[3.375rem]" />}
-        error={q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}
+        error={q.isLoadingError ? <LateError error={q.error} retry={q.refetch} /> : null}
       >
         {!q.data ? null : q.data.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-subtle">{t('history.empty')}</p>

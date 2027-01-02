@@ -85,32 +85,31 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ po
           handled={data.changesHandled}
         />
       ) : null}
-      <OrderDetail
-        data={data}
-        canEdit={canEdit}
-        pricedDocument={docSettings.enabled}
-        restaurantName={active?.restaurantName ?? ''}
-        initialSend={send}
-      />
-      {canEdit && docSettings.enabled && data.lines.length > 0 ? (
-        <div className="mt-6">
-          {/* Keyed on the order's content so an edited line re-fetches the preview. */}
-          <SupplierDocumentPreview
-            key={[
-              data.po.status,
-              ...data.lines.map((l) => `${l.id}:${l.qtyOrdered}:${l.unit}:${l.unitPriceExpected}:${l.rawDescription}`),
-            ].join('|')}
-            poId={data.po.id}
-            settings={canManage ? { showPrices: docSettings.showPrices } : null}
-          />
-        </div>
-      ) : null}
-      {/* W2-06 §5.5: ordered · received · billed · gap ₪, once the order left draft. */}
-      {left ? (
-        <Seeded>
-          <ThreeWayCard poId={data.po.id} />
-        </Seeded>
-      ) : null}
+      {/* Both the order and the card below it read the comparison. */}
+      <Seeded>
+        <OrderDetail
+          data={data}
+          canEdit={canEdit}
+          pricedDocument={docSettings.enabled}
+          restaurantName={active?.restaurantName ?? ''}
+          initialSend={send}
+        />
+        {canEdit && docSettings.enabled && data.lines.length > 0 ? (
+          <div className="mt-6">
+            {/* Keyed on the order's content so an edited line re-fetches the preview. */}
+            <SupplierDocumentPreview
+              key={[
+                data.po.status,
+                ...data.lines.map((l) => `${l.id}:${l.qtyOrdered}:${l.unit}:${l.unitPriceExpected}:${l.rawDescription}`),
+              ].join('|')}
+              poId={data.po.id}
+              settings={canManage ? { showPrices: docSettings.showPrices } : null}
+            />
+          </div>
+        ) : null}
+        {/* W2-06 §5.5: ordered · received · billed · gap ₪, once the order left draft. */}
+        {left ? <ThreeWayCard poId={data.po.id} /> : null}
+      </Seeded>
       {/* The link for the supplier: only while there is no answer. */}
       {supplierSide && !answer ? (
         <SupplierConfirmCard

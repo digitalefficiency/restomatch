@@ -184,8 +184,11 @@ function PaperCard({
           </tbody>
         </table>
       ) : null}
-      {doc.status === 'ready' && doc.more > 0 ? (
-        <p className="num mt-2 text-caption text-fg-tertiary">{t('desk.docs.more', { count: doc.more })}</p>
+      {/* Like the three slots: most invoices have more lines, so this one has its room while they load. */}
+      {doc.status === 'loading' || (doc.status === 'ready' && doc.more > 0) ? (
+        <p className="num mt-2 min-h-4 text-caption text-fg-tertiary">
+          {doc.status === 'ready' ? t('desk.docs.more', { count: doc.more }) : null}
+        </p>
       ) : null}
       {doc.status === 'error' ? (
         <>

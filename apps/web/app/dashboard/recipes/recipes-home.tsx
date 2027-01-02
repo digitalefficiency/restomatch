@@ -11,9 +11,9 @@ import {
   Button,
   Card,
   EmptyState,
-  ErrorNotice,
   Field,
   Input,
+  LateError,
   LinkButton,
   MetricTile,
   Select,
@@ -224,21 +224,6 @@ function Arrow({ from, to }: { from: string; to: string }) {
   );
 }
 
-/** An answer that did not come: in the place of the content, with one way to ask again. */
-function Failed({ error, retry }: { error: unknown; retry: () => unknown }) {
-  const tc = useT(components);
-  return (
-    <ErrorNotice
-      message={friendlyError(error, tc)}
-      action={
-        <Button size="sm" variant="secondary" className="touch-target" onClick={() => void retry()}>
-          {tc('ds.emptyState.retry')}
-        </Button>
-      }
-    />
-  );
-}
-
 function DishesTab({
   data,
   alerts,
@@ -398,17 +383,17 @@ function ChangesTab() {
   const tc = useT(components);
   const locale = useLocale();
   const q = trpc.recipes.changes.useQuery();
-  if (!q.data && q.isError) return <Failed error={q.error} retry={q.refetch} />;
+  if (!q.data && q.isError) return <LateError error={q.error} retry={q.refetch} />;
   if (!q.data) {
     return (
       <div role="status" aria-label={tc('spinner.loading')} className="space-y-4">
         <div>
           <p className="text-base font-semibold text-ink">{t('changes.title')}</p>
-          <Skeleton variant="text" className="my-0.5 w-64 max-w-full" />
+          <Skeleton delayed variant="text" className="my-0.5 w-64 max-w-full" />
         </div>
         <div className="space-y-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-[4.875rem] w-full rounded-card" />
+            <Skeleton key={i} delayed className="h-[4.875rem] w-full rounded-card" />
           ))}
         </div>
       </div>
@@ -520,10 +505,10 @@ function ImpactTab() {
           </Button>
         </form>
       </Card>
-      {run && !impact.data && impact.isError ? <Failed error={impact.error} retry={impact.refetch} /> : null}
+      {run && !impact.data && impact.isError ? <LateError error={impact.error} retry={impact.refetch} /> : null}
       {run && impact.isLoading ? (
         <div role="status" aria-label={tc('spinner.loading')}>
-          <Skeleton variant="card" />
+          <Skeleton delayed variant="card" />
         </div>
       ) : null}
       {run && impact.data ? (
@@ -603,16 +588,16 @@ function PosTab({ targetBp, canImport, readOnly }: { targetBp: number; canImport
           ))}
         </div>
       </div>
-      {!d && q.isError ? <Failed error={q.error} retry={q.refetch} /> : null}
+      {!d && q.isError ? <LateError error={q.error} retry={q.refetch} /> : null}
       {!d && !q.isError ? (
         <div role="status" aria-label={tc('spinner.loading')} className="space-y-4">
-          <Skeleton variant="text" className="w-44" />
+          <Skeleton delayed variant="text" className="w-44" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {(['pos.sales', 'pos.mixCost', 'pos.actual'] as const).map((k) => (
               <MetricTile key={k} label={t(k)} loading />
             ))}
           </div>
-          <Skeleton variant="table" />
+          <Skeleton delayed variant="table" />
         </div>
       ) : null}
       {d ? (

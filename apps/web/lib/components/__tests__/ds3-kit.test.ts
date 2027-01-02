@@ -591,6 +591,20 @@ describe('handoff corrections (CHANGES.md 14.11, DS3-01)', () => {
     expect(render(h(EmptyStateComp, { kind: 'inbox-zero', title: 'אין פערים פתוחים' }))).toContain('rounded-card border border-line-rule');
   });
 
+  it('there is one number card, and its figure has weight 600 on every screen', async () => {
+    const { readdirSync } = await import('node:fs');
+    const { MetricTile } = await import('../money/MetricTile');
+    const files = readdirSync(new URL('..', import.meta.url), { recursive: true, encoding: 'utf8' });
+    expect(files.filter((f) => /(Kpi|Stat|Metric|Number)(Card|Tile)\.tsx$/.test(f))).toEqual([expect.stringMatching(/^money.MetricTile\.tsx$/)]);
+    const money = h(Money, { value: 1234567.89, context: 'tile' });
+    for (const [props, size] of [[{}, 'text-2xl font-semibold'], [{ leading: true }, 'text-money-card']] as const) {
+      const html = render(h(MetricTile, { label: 'קניות החודש', value: money, ...props }));
+      expect(html).toContain(size);
+      // The amount inside takes its size and weight from the card; 700 is for paper only.
+      expect(html.replace(/print:\S+/g, '')).not.toMatch(/font-(bold|extrabold)|text-metric-/);
+    }
+  });
+
   it('wording: never a singular imperative; "הכול" spelled in full', async () => {
     const { he: viewsHe } = await import('../../i18n/messages/views/he');
     const { he: commonHe } = await import('../../i18n/messages/common/he');
