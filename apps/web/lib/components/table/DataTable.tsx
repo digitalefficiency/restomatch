@@ -449,7 +449,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                 onClick={(e) => {
                   if (!(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) update({ sel: rowKey(row) });
                 }}
-                className={cn('min-w-0 rounded text-ink hover:text-primary', FOCUS)}
+                className={cn('rounded text-ink hover:text-primary', FOCUS)}
               >
                 {rowName(content)}
               </Link>
