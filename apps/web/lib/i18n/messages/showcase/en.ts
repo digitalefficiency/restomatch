@@ -47,7 +47,7 @@ export const en: Shape<typeof he> = {
       receiver: 'Whoever receives the goods checks the delivery against the order, photographs the invoice and marks what is missing, right from the phone.',
       dashboard: 'How much leaked this month, how much of it is on invoices not yet paid, and what needs you now.',
       invoices: 'Every invoice against the order and against what actually arrived: a price that went up, a missing quantity, an item nobody ordered.',
-      approvals: 'Who approves what: small gaps pass automatically, big ones stop with management or the owner, with a record of every decision.',
+      approvals: 'Who decides what: small gaps pass automatically, big ones stop with management or the owner, with a record of every decision.',
     },
     ctaTitle: 'Want to see this on your own invoices?',
     ctaBody: 'We run about 10 invoices and show you the gaps in shekels.',
