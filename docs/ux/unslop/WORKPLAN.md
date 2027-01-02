@@ -6,7 +6,7 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**2 January 2027, 15:45 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+**2 January 2027, 15:50 UTC. `main` is `b0950b4d`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
 since today the joined request #435 and #433, #436, #440, #441, #412, #442, #443. Compared line by line, on `d0c8d387`, with
 what the owner approved: of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package
 changed each of them on purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The
@@ -40,8 +40,9 @@ What is left, in this order:
    `DS3-08.spec.ts:167`, pass on one). Trial merges with every open design branch, #444 and #415: no conflict. **When #447 and #450
    are in `main`:** a new branch from `main`, `git am docs/ux/unslop/page/small-repairs.patch`, the tests again, one draft request (its
    text is ready in `page/small-repairs-request.md`; write the new results into it), and one line to the coordinating session when it
-   is green. The request says that `reports/monthly/page.tsx` is reserved for package 6, which opens only after it. This session may
-   push only to `claude/unslop-audit`, so the new branch needs the owner's word: asked here on 2 January, 15:10 UTC. **Not in it:** the table of the suppliers on the same page. Without its least width it fits at 390 px
+   is green. The request says that `reports/monthly/page.tsx` is reserved for package 6, which opens only after it. **The new branch
+   is allowed:** this session may push only to `claude/unslop-audit`, and on 2 January, 15:43 UTC, the owner said yes here to one
+   new branch and one request with these two repairs, and nothing else. Its name: `claude/unslop-11-small-repairs`. **Not in it:** the table of the suppliers on the same page. Without its least width it fits at 390 px
    in Hebrew and is 25 px too wide in English, and at 320 px it is 69 and 95 px too wide, so it needs another form (package 6).
 3. **The four product pictures (item 5), a still picture on the home page, and the videos (item 2): after the five design
    branches** `claude/ui-1-small-repairs`, `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head`
