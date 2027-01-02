@@ -121,6 +121,10 @@ export const en: Shape<typeof he> = {
       amount: 'Gap {amount} {basis}',
       noAmount: 'Gap',
     },
+    nextStep: {
+      send: '{count, plural, one {One credit request is waiting to be sent.} other {# credit requests are waiting to be sent.}}',
+      sendVerb: '{count, plural, one {Send the request} other {Send the requests}}',
+    },
     aria: {
       prev: 'Previous gap',
       next: 'Next gap',

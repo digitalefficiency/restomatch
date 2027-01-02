@@ -6,17 +6,19 @@ import { LinkButton, SectionHeader, cn } from '@/lib/components';
 import { ViewToolbar, hasFilters, localDay, parseView } from '@/lib/components/views';
 import { viewDefaults } from '@/lib/components/views/defaults';
 import { enabledFeatures } from '@/lib/ingest/features';
+import { canFollowPath } from '@/lib/nav/visibility';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { views as viewsNs } from '@/lib/i18n/messages/views';
 import { payRun as payRunNs } from '@/lib/i18n/messages/payRun';
+import { serverOpenTotal } from './desk-groups';
 import { ApprovalsList, FiltersDisclosure, type QueueFilters } from './list';
 import { ClearFilterButton, InvoiceFilter } from './invoice-filter';
 import { FILTER_KEYS, filteredTitleKey } from './filter-href';
 import { PAGE_TOP, TITLE_ROW } from './phone-head';
 import { ApprovalsSkeleton } from './skeleton';
 import { whoDecidesData } from './who-decides-data';
-import { BranchFold, BranchStrip, readsBranches } from '../chain/branch-strip';
+import { BranchFold, BranchStrip, approvalsByBranch, readsBranches } from '../chain/branch-strip';
 import { discrepancyLabel, displayName, severityLabel } from './vocab';
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -96,6 +98,17 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
     viewerRole === 'owner' || viewerRole === 'manager' || viewerRole === 'bookkeeper'
       ? await caller.payRun.enabled().catch(() => false)
       : false;
+  // UI-13 · the empty desk's next step: sending the requests, for who may open the credits desk, and the next branch.
+  // How many requests wait is read with the page only when it opens with nothing to decide.
+  const send = viewerRole !== null && canFollowPath({ role: viewerRole, features }, '/dashboard/recovery');
+  const nextStep = {
+    send,
+    toSend:
+      send && !filtered && serverOpenTotal(summary) === 0
+        ? await caller.recovery.summary().then(({ summary: s }) => s.byStatus.claimed.count, () => null)
+        : null,
+    branches: readsBranches(viewerRole) ? await approvalsByBranch() : null,
+  };
   // An empty, unfiltered queue shows its inbox-zero state without a toolbar over nothing (approvals-15).
   const showToolbar = queue.length > 0 || filtered;
 
@@ -200,6 +213,7 @@ async function ApprovalsContent({ searchParams }: { searchParams: SearchParams }
         // #418: the server's clock for this render — the deadline days hydrate unchanged.
         nowMs={Date.now()}
         branches={readsBranches(viewerRole) ? <BranchFold then="/dashboard/approvals" /> : null}
+        nextStep={nextStep}
       />
     </div>
   );

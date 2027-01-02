@@ -140,6 +140,7 @@ export function DeskView({
   viewerRole,
   whoDecides = null,
   branches = null,
+  nextStep = null,
 }: DeskViewProps) {
   const t = useT(approvals);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -204,6 +205,7 @@ export function DeskView({
           viewerRole={viewerRole}
           whoDecides={whoDecides}
           branches={branches}
+          nextStep={nextStep}
         />
       </div>
       {/* Outside both regions: a dialog's keys never reach the desk handlers (§4.2). */}

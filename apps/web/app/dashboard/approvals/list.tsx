@@ -10,6 +10,7 @@ import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
 import { usePrefs } from '@/lib/prefs';
 import type { DecidedList, QueueFilters, QueueItem, QueueSummary } from './desk-types';
 import { DeskView } from './desk-view';
+import { NextStep, type NextStepData } from './next-step';
 import { NowProvider } from './queue';
 import { useDesk } from './use-desk';
 import { useGapDocument } from './use-gap-document';
@@ -43,6 +44,8 @@ interface ApprovalsListProps {
   nowMs?: number;
   /** UI-13: a chain's branch list folded to one line, below the gap (`BranchFold`, drawn by the server). */
   branches?: React.ReactNode;
+  /** UI-13: what the empty desk's next step is made of (the queue page only). */
+  nextStep?: NextStepData | null;
 }
 
 export function ApprovalsList(props: ApprovalsListProps) {
@@ -67,6 +70,7 @@ function ApprovalsDesk({
   viewerRole = null,
   landing = false,
   branches = null,
+  nextStep = null,
 }: ApprovalsListProps) {
   // The two-pane desk from 1280 px (SPEC §10.2); below it, one gap at a time. Server render: wide (as before).
   const wide = useMediaQuery('(min-width: 1280px)', true);
@@ -91,6 +95,7 @@ function ApprovalsDesk({
       viewerRole={viewerRole}
       whoDecides={whoDecides}
       branches={branches}
+      nextStep={nextStep ? (empty) => <NextStep {...nextStep} undoLive={c.undo !== null} empty={empty} /> : null}
     />
   );
 }

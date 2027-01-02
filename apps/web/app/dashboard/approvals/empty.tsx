@@ -12,7 +12,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { EmptyState } from '@/lib/components/EmptyState';
-import type { DeskMode } from './desk-types';
+import type { DeskMode, DrawNextStep } from './desk-types';
 
 /**
  * INV-04 slice 10 (SPEC §5.5; KNOWN-ISSUES "הכול מטופל"): nothing is open for anyone, in calm grey: a grey mark, never
@@ -40,6 +40,8 @@ function AllHandled({ title, description }: { title: React.ReactNode; descriptio
  * desk lists every open gap, the other roles' too, so an unfiltered empty desk has nothing waiting for anyone; when the
  * server still counts open gaps that no loaded row shows, the state says "אין פער שמחכה לכם." and never "הכול מטופל".
  *
+ * UI-13: in place of "פערים חדשים יופיעו כאן", what to do next where there is something (`nextStep`).
+ *
  * Filtered (a view filter, or `?invoice=`; SPEC §5.5): never "הכול מטופל", while gaps may be open outside the filter.
  * The title is the filter's own (`filteredTitle`: "כל הפערים בחשבונית טופלו" for one invoice, "אין פער פתוח בסינון
  * הזה" for the view filters), the description is the filter's note ("מוצג לפי הסינון"), and `clearAction` is the way
@@ -56,10 +58,13 @@ export function DeskEmpty({
   clearAction,
   openTotal = 0,
   decidedLink = null,
+  nextStep = null,
 }: {
   filtered: boolean;
   /** Where the rows are not on screen: the way to "הוחלט היום" (`DecidedLink`), or null when nothing was decided today. */
   decidedLink?: React.ReactNode;
+  /** UI-13: the next step; null where none is offered (the one-invoice landing). */
+  nextStep?: DrawNextStep | null;
   /** INV-04 slice 10: the server's open count over every routing (`serverOpenTotal`); "הכול מטופל" only at 0. */
   openTotal?: number;
   /** The filtered state's title (default `desk.emptyFiltered`). */
@@ -77,6 +82,12 @@ export function DeskEmpty({
     <span role="heading" aria-level={2}>
       {title}
     </span>
+  );
+  const calm = (step: React.ReactNode) => (
+    <>
+      <AllHandled title={heading} description={allHandled && !step ? t('empty.clearDescription') : undefined} />
+      {step}
+    </>
   );
   return (
     <div
@@ -97,8 +108,10 @@ export function DeskEmpty({
         />
       ) : filtered ? (
         <AllHandled title={heading} description={filteredNote} />
+      ) : allHandled && nextStep ? (
+        nextStep(calm)
       ) : (
-        <AllHandled title={heading} description={allHandled ? t('empty.clearDescription') : undefined} />
+        calm(null)
       )}
       {decidedLink ? <div className="mt-3 flex justify-center">{decidedLink}</div> : null}
     </div>

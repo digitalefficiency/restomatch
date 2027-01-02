@@ -125,6 +125,11 @@ export const he = {
       amount: 'הפער {amount} {basis}',
       noAmount: 'הפער',
     },
+    /** UI-13: the empty desk, in place of `empty.clearDescription`. */
+    nextStep: {
+      send: '{count, plural, one {בקשת זיכוי אחת מחכה לשליחה.} other {# בקשות זיכוי מחכות לשליחה.}}',
+      sendVerb: '{count, plural, one {שלחו את הבקשה} other {שלחו את הבקשות}}',
+    },
     aria: {
       prev: 'הפער הקודם',
       next: 'הפער הבא',

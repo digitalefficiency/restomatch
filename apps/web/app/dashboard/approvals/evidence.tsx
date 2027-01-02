@@ -35,7 +35,7 @@ import {
   type GapNote,
 } from './desk-facts';
 import { itemName, qtyText, unitText } from './desk-text';
-import type { DeskController, DeskDensity, DeskMode, EvidenceRow, GapDocument, How, QueueItem } from './desk-types';
+import type { DeskController, DeskDensity, DeskMode, DrawNextStep, EvidenceRow, GapDocument, How, QueueItem } from './desk-types';
 import { DocumentsBlock } from './documents';
 import { DecidedLink } from './decided';
 import { DeskEmpty } from './empty';
@@ -111,6 +111,8 @@ export interface EvidencePanelProps {
   whoDecides?: WhoDecidesData | null;
   /** UI-13: the branch list folded to one line, below the gap (drawn only under 1024 px: `BranchFold`). */
   branches?: React.ReactNode;
+  /** UI-13: the empty desk's next step (`DeskEmpty`). */
+  nextStep?: DrawNextStep | null;
 }
 
 /**
@@ -135,6 +137,7 @@ export function EvidencePanel({
   viewerRole,
   whoDecides = null,
   branches = null,
+  nextStep = null,
 }: EvidencePanelProps) {
   const t = useT(approvals);
   const today = useRenderNow();
@@ -200,6 +203,7 @@ export function EvidencePanel({
           // the undo has ended.
           clearAction={c.undo ? null : clearAction}
           openTotal={serverOpenTotal(c.summary)}
+          nextStep={nextStep}
           mode={mode}
           // The rows (and "הוחלט היום" among them) are on screen only at the desk from 1280 px (owner, 31.12.2026).
           decidedLink={

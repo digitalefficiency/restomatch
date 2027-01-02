@@ -28,6 +28,8 @@ export interface QueueFilters {
   /** The notification landing: one invoice's rows (`?invoice=<id>`). */
   invoiceIds?: string[];
 }
+/** UI-13: draws the empty desk with what to do next, or with null: its usual words (`NextStep`, which reads its figures). */
+export type DrawNextStep = (empty: (step: React.ReactNode) => React.ReactNode) => React.ReactNode;
 export type DeskMode = 'desk' | 'single'; // single = /approvals/[invoiceId]: the narrow view at every width
 export type DeskDensity = 'regular' | 'compact';
 /** pointer click (event.detail ≥ 1) · keyboard-activated button (detail === 0) · a desk shortcut key. */
@@ -225,6 +227,8 @@ export interface DeskViewProps {
   whoDecides?: WhoDecidesData | null;
   /** UI-13: a chain's branch list folded to one line, below the gap (none on the landing and in one restaurant). */
   branches?: React.ReactNode;
+  /** UI-13: the empty desk's next step (`DeskEmpty`; null on the landing). */
+  nextStep?: DrawNextStep | null;
 }
 
 /** INV-04: the reasons row's draft — "אחר" open, and its words. A host with no queue keeps it in its store, so a view of

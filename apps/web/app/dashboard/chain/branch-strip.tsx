@@ -75,8 +75,8 @@ export async function BranchStripPlaceholder({ kind }: { kind: Kind }) {
   );
 }
 
-/** The approvals figures, read once for the strip and for its folded form below the gap. */
-const approvalsByBranch = cache(async () => (await createServerCaller()).chain.byBranch({ kind: 'approvals' }).catch(() => null));
+/** The approvals figures, read once for the strip, for its folded form below the gap and for the empty desk's next step. */
+export const approvalsByBranch = cache(async () => (await createServerCaller()).chain.byBranch({ kind: 'approvals' }).catch(() => null));
 
 export async function BranchStrip({
   kind,

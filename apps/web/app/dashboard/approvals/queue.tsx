@@ -292,7 +292,8 @@ export function QueueHead({ c, mode }: { c: DeskController; mode: DeskMode }) {
           t('desk.head.empty')
         )}
       </p>
-      {invoices.count > 0 ? (
+      {/* UI-13: none while no gap is open. After the last decision this count moves only with the refresh. */}
+      {open > 0 && invoices.count > 0 ? (
         <p data-testid="approvals-summary-invoices" data-count={invoices.count} className="mt-1 text-caption text-fg-tertiary">
           <Template
             text={t('desk.head.invoices')}
