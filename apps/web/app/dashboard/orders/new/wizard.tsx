@@ -29,6 +29,7 @@ import {
   EmptyState,
   Field,
   Input,
+  LateError,
   LinkButton,
   Select,
   Skeleton,
@@ -1030,7 +1031,9 @@ export function NewOrderWizard({
               <div className="flex items-center gap-2 py-4 text-muted">
                 <Spinner className="h-4 w-4" />
               </div>
-            ) : (suppliers.data ?? []).length === 0 ? (
+            ) : !suppliers.data ? (
+              <LateError inline error={suppliers.error} retry={suppliers.refetch} />
+            ) : suppliers.data.length === 0 ? (
               <EmptyState
                 kind="first-use"
                 variant="inline"

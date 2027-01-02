@@ -51,7 +51,7 @@ export function SupplierBoard({
       </div>
     );
   }
-  if (!board.data) return <LateError error={board.error} retry={board.refetch} />;
+  if (!board.data) return <LateError inline error={board.error} retry={board.refetch} />;
   const rows = board.data.rows;
   const today = rows.filter((r) => r.today);
   const rest = rows.filter((r) => !r.today);

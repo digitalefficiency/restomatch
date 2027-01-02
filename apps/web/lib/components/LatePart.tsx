@@ -68,11 +68,15 @@ export function LatePart({
   );
 }
 
-/** An answer that did not come, in the place of the content: what happened, and one way to ask again. */
-export function LateError({ error, retry, message }: { error: unknown; retry: () => unknown; message?: string }) {
+/**
+ * An answer that did not come, in the place of the content: what happened, and one way to ask again.
+ * `inline` inside a card, so there is no frame in a frame.
+ */
+export function LateError({ error, retry, message, inline }: { error: unknown; retry: () => unknown; message?: string; inline?: boolean }) {
   const t = useT(components);
   return (
     <ErrorNotice
+      inline={inline}
       message={message ?? friendlyError(error, t)}
       action={
         <Button size="sm" variant="secondary" className="touch-target" onClick={() => void retry()}>

@@ -492,7 +492,7 @@ function MapRow({
                   ))}
                 </div>
               }
-              error={results.isLoadingError ? <LateError error={results.error} retry={results.refetch} /> : null}
+              error={results.isLoadingError ? <LateError inline error={results.error} retry={results.refetch} /> : null}
             >
               {search.length < 1 ? (
                 <></>

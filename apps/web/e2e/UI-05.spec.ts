@@ -251,6 +251,20 @@ test('the files for the bookkeeper: another range leaves the download button whe
   expect(moved).toEqual([]);
 });
 
+test('a new order: suppliers that could not be read are not "no suppliers"', async ({ browser, baseURL }) => {
+  const page = await screen(browser, baseURL!, 390);
+  const movement = await watchMovement(page);
+  movement.hold(0, { fails: true });
+  await page.goto('/dashboard/orders/new');
+  const failed = page.locator('main').getByRole('alert');
+  await expect(failed).toBeVisible();
+  await expect(page.locator('main [data-empty-kind]')).toHaveCount(0);
+  movement.hold(0);
+  await failed.getByRole('button').click();
+  await expect(page.getByTestId('supplier-row').first()).toBeVisible();
+  await page.context().close();
+});
+
 test('the actual food cost: one line above the dishes says what its card says, and what is missing', async ({ browser, baseURL }) => {
   const sql = e2eSql();
   const page = await screen(browser, baseURL!, 1440);

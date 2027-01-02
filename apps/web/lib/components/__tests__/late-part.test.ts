@@ -40,6 +40,14 @@ describe('LatePart', () => {
     expect(html).not.toContain('aria-busy');
   });
 
+  it('inside a card the message has no second frame', () => {
+    const message = (props: Record<string, unknown>) =>
+      renderToStaticMarkup(h(I18nProvider, { locale: 'he' }, h(LateError, { error: new Error('x'), retry: () => undefined, ...props })));
+    expect(message({})).toContain('rounded-card border');
+    expect(message({ inline: true })).not.toMatch(/rounded-card|shadow-/);
+    expect(message({ inline: true })).toContain('role="alert"');
+  });
+
   it('what is here stays when only a later refresh failed', () => {
     const html = part({ error: h(LateError, { error: new Error('x'), retry: () => undefined }) }, h('p', null, '53 חשבוניות'));
     expect(html).toContain('53 חשבוניות');

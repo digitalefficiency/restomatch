@@ -90,7 +90,13 @@ export function ProcurementProviders() {
                 ))}
               </div>
             }
-            error={preview.isLoadingError ? <LateError error={preview.error} retry={preview.refetch} /> : null}
+            error={
+              preview.isLoadingError ? (
+                <div className="px-4 py-3">
+                  <LateError inline error={preview.error} retry={preview.refetch} />
+                </div>
+              ) : null
+            }
           >
             {preview.data ? (
               <ul className="divide-y divide-line/60 text-sm">
