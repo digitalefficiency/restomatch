@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
 import { ListFilter, Search, ShoppingCart } from 'lucide-react';
@@ -11,6 +11,7 @@ import { orders as ordersNs } from '@/lib/i18n/messages/orders';
 import { OrdersTable, type OrderStatus } from './orders-table';
 import { ToolbarPopover } from '@/lib/components/table/Popover';
 import { ViewTabs } from '@/lib/components/table/ViewTabs';
+import { useCurrentInSight } from '@/lib/components/form/useCurrentInSight';
 
 /** Mirrors packages/api/src/orders/views.ts ORDER_VIEWS (the server owns the definitions). */
 const ORDER_VIEWS = ['action', 'today', 'late', 'drafts', 'week'] as const;
@@ -119,20 +120,24 @@ export function OrdersList({
     setMoreError(false);
   }
   const filtersOn = (status !== 'all' ? 1 : 0) + (answer !== 'all' ? 1 : 0);
+  const viewsRow = useRef<HTMLDivElement>(null);
+  useCurrentInSight(viewsRow, view, ORDER_VIEWS.length + 1);
 
   return (
     <div className="space-y-4">
       {/* One row on a desktop: the views, then search and the filter. On a phone the search sits above them. */}
       <div className="flex flex-col-reverse gap-x-6 gap-y-3 md:flex-col xl:flex-row xl:items-end xl:justify-between xl:border-b xl:border-line-rule">
-        <ViewTabs
-          className="xl:min-w-0 xl:flex-nowrap xl:border-b-0"
-          views={[
-            { id: 'all', label: t('w2.views.all') },
-            ...ORDER_VIEWS.map((v) => ({ id: v, label: t(`w2.views.${v}`), count: counts.data?.[v] })),
-          ]}
-          active={view}
-          onChange={(id) => show({ view: id as OrderView | 'all', status: 'all' })}
-        />
+        <div ref={viewsRow} className="xl:min-w-0">
+          <ViewTabs
+            className="xl:flex-nowrap xl:border-b-0"
+            views={[
+              { id: 'all', label: t('w2.views.all') },
+              ...ORDER_VIEWS.map((v) => ({ id: v, label: t(`w2.views.${v}`), count: counts.data?.[v] })),
+            ]}
+            active={view}
+            onChange={(id) => show({ view: id as OrderView | 'all', status: 'all' })}
+          />
+        </div>
         <div className="flex items-center gap-2 xl:shrink-0 xl:pb-2">
           <div className="relative min-w-0 flex-1 md:max-w-md xl:w-64 xl:flex-none">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden="true" />

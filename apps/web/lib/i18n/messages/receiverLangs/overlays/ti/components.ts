@@ -5,7 +5,6 @@ import type { he } from '../../../components/he';
 export const components: Shape<typeof he> = {
   spinner: { loading: 'ይጽዓን ኣሎ' },
   loadMore: { label: 'ተወሳኺ ኣርእዩ' },
-  breadcrumbs: { label: 'መንገዲ ገጽ' },
   toast: {
     region: 'መልእኽትታት',
     dismiss: 'መልእኽቲ ዕጸዉ',

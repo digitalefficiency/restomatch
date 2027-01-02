@@ -11,8 +11,8 @@ import { nav } from '@/lib/i18n/messages/nav';
 import { navShell } from '@/lib/i18n/messages/nav/shell';
 import type { NavViewer } from '../types';
 import { matchRoute } from '../registry';
-import { crumbsFor } from '../visibility';
 import { shellModel } from '../shellModel';
+import { trailFor, useTrailWords } from '../trail';
 import { useShellUi } from './ShellFrame';
 import css from './shell.module.css';
 
@@ -20,33 +20,39 @@ import css from './shell.module.css';
  * Desktop crumbs (sidebar spec §1.5): 14/20 500 muted, the current page 600 ink,
  * separated by a 12 px chevron that points toward the current page (ChevronLeft
  * in Hebrew, ChevronRight in English — never a text "›", which Chromium does not
- * mirror). Crumbs the viewer cannot open are plain text.
+ * mirror). Crumbs the viewer cannot open are plain text. It is the only trail at a
+ * desk: a page about one supplier, product or dish adds its name (`Breadcrumbs`).
  */
 export function TopCrumbs({ viewer }: { viewer: NavViewer }) {
   const t = useT(nav) as unknown as (key: string) => string;
   const ts = useT(navShell);
   const locale = useLocale();
   const pathname = usePathname();
-  const crumbs = crumbsFor(pathname, viewer);
-  if (crumbs.length === 0) return null;
+  const steps = trailFor(pathname, viewer, useTrailWords());
+  if (steps.length === 0) return null;
   const Sep = dirOf(locale) === 'rtl' ? ChevronLeft : ChevronRight;
   return (
     <nav aria-label={ts('crumbs')} className="hidden min-w-0 lg:block" data-testid="top-crumbs">
       <ol className="flex min-w-0 items-center gap-1 text-sm leading-5">
-        {crumbs.map((c, i) => {
-          const last = i === crumbs.length - 1;
+        {steps.map((s, i) => {
+          const last = i === steps.length - 1;
+          const words = s.name ?? t(`links.${s.key}`);
+          const dir = s.name ? 'auto' : undefined;
           return (
-            <li key={c.key} className="flex min-w-0 items-center gap-1">
+            // In a narrow bar only a name gives way; the words of the product stay whole.
+            <li key={s.key} className={cn('flex items-center gap-1', s.name ? 'min-w-0' : 'shrink-0', s.late && `motion-essential ${css.crumbLate}`)}>
               {last ? (
-                <span aria-current="page" className="truncate font-semibold text-ink">
-                  {t(`links.${c.key}`)}
+                <span aria-current="page" dir={dir} className="truncate font-semibold text-ink">
+                  {words}
                 </span>
-              ) : c.href ? (
-                <Link href={c.href} className="truncate rounded-xs font-medium text-muted hover:text-ink">
-                  {t(`links.${c.key}`)}
+              ) : s.href ? (
+                <Link href={s.href} dir={dir} className="truncate rounded-xs font-medium text-muted hover:text-ink [@media(pointer:coarse)]:py-3">
+                  {words}
                 </Link>
               ) : (
-                <span className="truncate font-medium text-muted">{t(`links.${c.key}`)}</span>
+                <span dir={dir} className="truncate font-medium text-muted">
+                  {words}
+                </span>
               )}
               {!last ? <Sep aria-hidden="true" strokeWidth={2} className={css.crumbSep} /> : null}
             </li>
@@ -60,19 +66,21 @@ export function TopCrumbs({ viewer }: { viewer: NavViewer }) {
 /**
  * The star beside the page name (DS3 SPEC §10.4, sidebar spec §4.1: favourites,
  * at most five, per role on this device). Only on a page that is itself a menu
- * entry the viewer has; never for the flat rails of the chef and the receiver.
+ * entry the viewer has, not on a view inside it; never for the flat rails of the
+ * chef and the receiver.
  */
 export function FavouriteStar({ viewer }: { viewer: NavViewer }) {
   const ui = useShellUi();
   const ts = useT(navShell) as unknown as (key: string, vars?: Record<string, string>) => string;
   const t = useT(nav) as unknown as (key: string) => string;
   const pathname = usePathname();
+  const { view } = useTrailWords();
   const navKeys = useMemo(() => {
     const m = shellModel(viewer);
     return new Set([...m.groups, ...m.footer].flatMap((g) => g.items.map((i) => i.key)));
   }, [viewer]);
   const def = matchRoute(pathname);
-  if (ui.flat || !def || def.nav !== 'item' || !navKeys.has(def.key)) return null;
+  if (ui.flat || view || !def || def.nav !== 'item' || !navKeys.has(def.key)) return null;
   const on = ui.favourites.includes(def.key);
   const action = on ? ts('star.remove') : ts('star.add');
   const page = t(`links.${def.key}`);

@@ -224,7 +224,9 @@ test('bookkeeper: pay run, ledger, integrations and claims are in the sidebar; n
   await page.waitForURL('**/dashboard/suppliers/ledger');
   // Owner decision 7.11 (the bookkeeper reads everything): the suppliers hub opens read-only,
   // so the ledger's "ספקים" crumb is a live link for this role now (it was plain text, SUP-01).
-  await expect(page.locator('#main-content nav a[href="/dashboard/suppliers"]')).toHaveCount(1);
+  // One trail at a desk: the top bar's. The page draws none of its own.
+  await expect(page.getByTestId('top-crumbs').locator('a[href="/dashboard/suppliers"]')).toHaveCount(1);
+  await expect(page.locator('#main-content nav a[href="/dashboard/suppliers"]:visible')).toHaveCount(0);
   await page.context().close();
 });
 

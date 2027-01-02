@@ -2,7 +2,6 @@ import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
-import { components } from '@/lib/i18n/messages/components';
 import { products as productsNs } from '@/lib/i18n/messages/products';
 import { NamesGrid } from './names-grid';
 
@@ -12,12 +11,11 @@ import { NamesGrid } from './names-grid';
  */
 export default async function ProductNamesPage() {
   const caller = await createServerCaller();
-  const [initial, memberships, session, t, tc] = await Promise.all([
+  const [initial, memberships, session, t] = await Promise.all([
     caller.products.list({ limit: 100 }),
     caller.onboarding.myMemberships(),
     auth(),
     getT(productsNs),
-    getT(components),
   ]);
   const active =
     memberships.find((m) => m.restaurantId === session?.user?.restaurantId) ?? memberships[0];
@@ -25,10 +23,7 @@ export default async function ProductNamesPage() {
 
   return (
     <div>
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: t('names.breadcrumb'), href: '/dashboard/catalog' }, { label: t('names.title') }]}
-      />
+      <Breadcrumbs />
       <SectionHeader level={1} title={t('names.title')} subtitle={t('names.subtitle')} />
       <NamesGrid initial={initial} canEdit={canEdit} />
     </div>

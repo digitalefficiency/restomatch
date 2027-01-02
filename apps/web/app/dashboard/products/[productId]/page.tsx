@@ -2,9 +2,7 @@ import { notFound } from 'next/navigation';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, SectionHeader, displayName } from '@/lib/components';
-import { getLocale, getT } from '@/lib/i18n/server';
-import { components } from '@/lib/i18n/messages/components';
-import { products as productsNs } from '@/lib/i18n/messages/products';
+import { getLocale } from '@/lib/i18n/server';
 import { ProductEditor } from './product-client';
 import { MergePanel } from './merge-panel';
 
@@ -18,12 +16,10 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   } catch {
     notFound(); // malformed id → BAD_REQUEST; treat like a missing product
   }
-  const [suppliers, memberships, session, t, tc, locale] = await Promise.all([
+  const [suppliers, memberships, session, locale] = await Promise.all([
     caller.suppliers.list({ includeInactive: true }),
     caller.onboarding.myMemberships(),
     auth(),
-    getT(productsNs),
-    getT(components),
     getLocale(),
   ]);
   if (!detail) notFound();
@@ -35,10 +31,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
 
   return (
     <div>
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: t('breadcrumb'), href: '/dashboard/catalog' }, { label: name.primary }]}
-      />
+      <Breadcrumbs name={name.primary} />
       <SectionHeader
         level={1}
         title={name.primary}

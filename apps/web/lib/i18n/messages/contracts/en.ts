@@ -4,7 +4,6 @@ import type { he } from './he';
 export const en: Shape<typeof he> = {
   title: 'Contracts & prices',
   subtitle: 'The prices you agreed with suppliers, every invoice line billed above them, and products whose price is climbing.',
-  breadcrumb: 'Contracts & prices',
   readOnly: 'View only',
   tabs: {
     queue: 'To handle',

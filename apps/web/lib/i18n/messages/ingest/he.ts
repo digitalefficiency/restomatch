@@ -312,7 +312,6 @@ export const he = {
   intakeSettings: {
     title: 'כתובות קליטה ושולחים מאושרים',
     subtitle: 'מאיפה מגיעות החשבוניות, ומי נשלח לקריאה בלי בדיקה.',
-    back: 'חזרה לחשבוניות נכנסות',
   },
   /** W3-11 · suggested document type (chip on the inbox row). */
   docType: {

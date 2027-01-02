@@ -3,7 +3,6 @@ import { createServerCaller } from '@/lib/trpc/server';
 import { Breadcrumbs, SectionHeader } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { catalog as catalogNs } from '@/lib/i18n/messages/catalog';
-import { components } from '@/lib/i18n/messages/components';
 import { SkuMapper } from './mapper';
 import { LinkQueue } from './link-queue';
 
@@ -15,10 +14,9 @@ import { LinkQueue } from './link-queue';
  */
 export default async function CatalogMappingPage() {
   const caller = await createServerCaller();
-  const [initial, t, tc, session, memberships] = await Promise.all([
+  const [initial, t, session, memberships] = await Promise.all([
     caller.mapping.unmapped(),
     getT(catalogNs),
-    getT(components),
     auth(),
     caller.onboarding.myMemberships(),
   ]);
@@ -32,14 +30,7 @@ export default async function CatalogMappingPage() {
 
   return (
     <div>
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={
-          chef
-            ? [{ label: t('mapping.chefTitle') }]
-            : [{ label: t('mapping.breadcrumb'), href: '/dashboard/catalog' }, { label: t('mapping.title') }]
-        }
-      />
+      <Breadcrumbs />
       <SectionHeader
         level={1}
         title={chef ? t('mapping.chefTitle') : t('mapping.title')}

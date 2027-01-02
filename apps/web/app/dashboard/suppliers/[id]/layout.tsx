@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { MessageCircle, Phone } from 'lucide-react';
 import { Badge, Breadcrumbs, LinkButton, displayName } from '@/lib/components';
 import { waLink } from '@/lib/messageTemplates';
-import { components } from '@/lib/i18n/messages/components';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { formatPercent } from '@/lib/i18n/format';
@@ -20,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Supplier-as-hub shell. Loads the supplier (404 via notFound() when missing —
- * ownership is enforced server-side in suppliers.get), renders the breadcrumb +
+ * ownership is enforced server-side in suppliers.get), hands its name to the trail, renders the
  * header (name, the 90-day leak ₪ with "איך הגענו לסכום?" under it, [וואטסאפ]
  * [חיוג] [הזמנה חדשה]) and the URL-driven tab bar (W2-11). The tab panels
  * render as `children` per ?tab=.
@@ -38,7 +37,7 @@ export default async function SupplierDetailLayout({
 }) {
   const { id } = await params;
   const caller = await createServerCaller();
-  const [t, tc, locale] = await Promise.all([getT(suppliersNs), getT(components), getLocale()]);
+  const [t, locale] = await Promise.all([getT(suppliersNs), getLocale()]);
 
   let supplier;
   try {
@@ -63,10 +62,7 @@ export default async function SupplierDetailLayout({
 
   return (
     <div className="space-y-6">
-      <Breadcrumbs
-        label={tc('breadcrumbs.label')}
-        items={[{ label: t('detail.breadcrumb'), href: '/dashboard/suppliers' }, { label: name.primary }]}
-      />
+      <Breadcrumbs name={name.primary} />
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-72">

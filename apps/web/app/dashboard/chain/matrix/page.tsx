@@ -10,6 +10,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { chain } from '@/lib/i18n/messages/chain';
 import { Badge, Card, EmptyState, EntitlementUpsell, SectionHeader, cn, entitlementCauseOf, type BadgeTone } from '@/lib/components';
 import { ViewToolbar, parseView, rangeLabel } from '@/lib/components/views';
+import { Breadcrumbs } from '@/lib/components/Breadcrumbs';
 import { SwitchBranchButton } from '../switch-button';
 import { wholeShekelRows } from '../display';
 import { DrillLink } from '@/lib/components/drill';
@@ -125,18 +126,8 @@ export default async function ChainMatrixPage({ searchParams }: { searchParams: 
 
   return (
     <div className={cn(peek && 'lg:pe-[540px]')}>
-      <SectionHeader
-        level={1}
-        title={t('matrix.title')}
-        subtitle={
-          <>
-            {t('matrix.subtitle')}{' '}
-            <Link href="/dashboard/chain" className="font-semibold text-primary hover:text-ink" data-testid="matrix-back">
-              {t('matrix.back')}
-            </Link>
-          </>
-        }
-      />
+      <Breadcrumbs />
+      <SectionHeader level={1} title={t('matrix.title')} subtitle={t('matrix.subtitle')} />
       <ViewToolbar page="chain" view={view} period compare saved={false} />
 
       {/* Scope chips: the URL is the source of truth, a click is a soft navigation (no reload). */}

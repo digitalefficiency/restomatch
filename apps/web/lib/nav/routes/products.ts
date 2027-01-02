@@ -12,5 +12,5 @@ export const routes: RouteDef[] = [
     nav: 'linked',
     badge: null,
   },
-  { key: 'productDetail', path: '/dashboard/products/[productId]', group: 'procure', parent: 'products', nav: 'detail', badge: null },
+  { key: 'productDetail', path: '/dashboard/products/[productId]', group: 'procure', parent: 'catalog', named: true, nav: 'detail', badge: null },
 ];
