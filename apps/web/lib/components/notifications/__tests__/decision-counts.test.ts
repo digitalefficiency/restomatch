@@ -148,3 +148,21 @@ describe('one’s own doing (the bell)', () => {
     expect(r.log).toEqual(['read']);
   });
 });
+
+describe('a page drawn before a decision (`useRedrawAfterDecision`; Back itself is in e2e/UI-13.spec.ts)', () => {
+  it('a request counts as sent at once, and as answered with its answer, a refusal too', async () => {
+    const counts = createDecisionCounts();
+    const first = later<void>();
+    const second = later<void>();
+    void counts.track(first.promise);
+    counts.track(second.promise).catch(() => undefined);
+    expect([counts.sent(), counts.answered()]).toEqual([2, 0]);
+    first.resolve();
+    await moment();
+    expect([counts.sent(), counts.answered()]).toEqual([2, 1]);
+    expect(counts.pending(), 'one is still on its way').toBe(true);
+    second.reject(new Error('CONFLICT'));
+    await moment();
+    expect([counts.sent(), counts.answered()]).toEqual([2, 2]);
+  });
+});

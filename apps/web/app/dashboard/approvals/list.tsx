@@ -7,6 +7,7 @@
  * `FiltersDisclosure`, and the `QueueFilters` / `QueueSummary` types.
  */
 import { useMediaQuery } from '@/lib/components/desk/useMediaQuery';
+import { useRedrawAfterDecision } from '@/lib/components/notifications/redraw';
 import { usePrefs } from '@/lib/prefs';
 import type { DecidedList, QueueFilters, QueueItem, QueueSummary } from './desk-types';
 import { DeskView } from './desk-view';
@@ -49,9 +50,11 @@ interface ApprovalsListProps {
 }
 
 export function ApprovalsList(props: ApprovalsListProps) {
+  // UI-13: back from a screen where a gap was decided, the desk starts again from the queue as it is now.
+  const start = useRedrawAfterDecision(props.nowMs ?? null);
   return (
     <NowProvider value={props.nowMs ?? null}>
-      <ApprovalsDesk {...props} />
+      <ApprovalsDesk key={start} {...props} />
     </NowProvider>
   );
 }

@@ -37,6 +37,7 @@ import {
 } from '@/lib/components/hero';
 import { HERO_LINK } from '@/lib/components/hero/classes';
 import type { ViewState } from '@/lib/components/views';
+import { RedrawAfterDecision } from '@/lib/components/notifications/redraw';
 import { othersLine } from '@/lib/components/notifications/rows';
 import { notCounted } from '../leaks/not-counted';
 import { noDataCtaFor } from '../leaks/states';
@@ -155,6 +156,8 @@ async function Needs(ctx: Ctx & { max: number }) {
     // The owner's title shows (DS3: "מחכה לך" with the VAT basis beside it). The manager's and the
     // bookkeeper's list IS their page: the title shows on the phone and is for screen readers at lg.
     <div className={role === 'owner' ? undefined : '[&_[data-needs-head]]:lg:sr-only'}>
+      {/* UI-13: back from the approvals the card counts the gaps that are open now. */}
+      <RedrawAfterDecision draw={Date.now()} />
       <NeedsYou
         title={t('needs.title')}
         rows={rows}

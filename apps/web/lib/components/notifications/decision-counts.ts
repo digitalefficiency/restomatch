@@ -33,19 +33,23 @@ export interface DecisionCounts {
   pending(): boolean;
   /** Grows with every read after a decision made in this tab: what lands then is one's own doing (the bell). */
   own(): number;
+  /** How many requests this tab has sent, and how many of them the server has answered (`useRedrawAfterDecision`). */
+  sent(): number;
+  answered(): number;
 }
 
 export function createDecisionCounts(): DecisionCounts {
   const listeners = new Set<() => void>();
   let reader: CountsReader | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let flying = 0;
+  let sent = 0;
+  let answered = 0;
   let reading = false;
   let told = false;
   let turn = 0;
   let own = 0;
 
-  const pending = () => flying > 0 || reading;
+  const pending = () => sent > answered || reading;
   const tell = () => {
     if (told === pending()) return;
     told = pending();
@@ -70,7 +74,7 @@ export function createDecisionCounts(): DecisionCounts {
   }
 
   function settled() {
-    flying -= 1;
+    answered += 1;
     const from = reader;
     if (from) {
       turn += 1;
@@ -84,7 +88,7 @@ export function createDecisionCounts(): DecisionCounts {
 
   return {
     track(request) {
-      flying += 1;
+      sent += 1;
       tell();
       request.then(settled, settled);
       return request;
@@ -101,6 +105,8 @@ export function createDecisionCounts(): DecisionCounts {
     },
     pending,
     own: () => own,
+    sent: () => sent,
+    answered: () => answered,
   };
 }
 
