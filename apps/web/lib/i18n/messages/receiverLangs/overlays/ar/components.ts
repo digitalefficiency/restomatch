@@ -61,6 +61,7 @@ export const components: Shape<typeof he> = {
     consolidatedReceivedNumbered: 'تم استلام الفاتورة المجمّعة {number}',
     inclVat: '{amount} شامل الضريبة',
     matchesOrder: 'مطابقة للطلبية ولاستلام البضاعة',
+    matchesReceipt: 'مطابقة للبضاعة المستلمة', // review
     awaitingDeliveryNotes: 'بانتظار المطابقة مع إشعارات التسليم لهذا الأسبوع',
     invoiceMatchedNumbered: 'تمت مطابقة الفاتورة {number}',
     discrepancyOne: 'فرق واحد',

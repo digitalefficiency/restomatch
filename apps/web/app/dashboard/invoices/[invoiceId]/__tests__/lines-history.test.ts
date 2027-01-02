@@ -115,12 +115,19 @@ describe('historyItems: a role beside every act, never a name', () => {
     const more = historyItems(
       [
         { ...base, kind: 'checked', gapsFound: 0 },
+        { ...base, kind: 'checked', gapsFound: 0, cameShort: true },
+        { ...base, kind: 'checked', gapsFound: 1, cameShort: true },
         { ...base, kind: 'undone', by: 'owner', undid: 'decision', role: 'owner' },
       ] as HistoryEvent[],
       'he',
       'Asia/Jerusalem',
     );
-    expect(more.map((i) => i.text)).toEqual(['החשבונית נבדקה מול ההזמנה והקבלה, ולא נמצא פער', 'ההחלטה בוטלה']);
+    expect(more.map((i) => i.text)).toEqual([
+      'החשבונית נבדקה מול ההזמנה והקבלה, ולא נמצא פער',
+      'החשבונית נבדקה מול ההזמנה והקבלה: חלק מהסחורה לא הגיע ולא חויב',
+      'החשבונית נבדקה מול ההזמנה והקבלה, נמצא פער אחד',
+      'ההחלטה בוטלה',
+    ]);
   });
 });
 

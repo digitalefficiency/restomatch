@@ -90,6 +90,7 @@ export const en: Shape<typeof he> = {
     calcTotal: 'Total, before rounding to the shekel',
     calcCounted: 'Warning- and blocker-level gaps count, up to each invoice total.',
     calcNotCounted: 'Not counted:',
+    calcNotBilled: 'Goods that were not billed',
     calcNotDuplicate: 'An invoice marked "not a duplicate"',
     calcLink: 'Full breakdown by invoice',
     calcChanged: 'The sum changed since the page loaded',

@@ -3,7 +3,6 @@ import { Check } from 'lucide-react';
 import { heroWithMoney } from '@/lib/heroMoney';
 import type { UserRole } from '@restomatch/db';
 import { vatBasisOf } from '@restomatch/api';
-import { LEAK_EXCLUDED_TYPES } from '@restomatch/charts';
 import { canSeeRoute } from '@/lib/roles';
 import { formatIls } from '@/lib/money';
 import { formatDate, formatPercent } from '@/lib/i18n/format';
@@ -39,7 +38,7 @@ import {
 import { HERO_LINK } from '@/lib/components/hero/classes';
 import type { ViewState } from '@/lib/components/views';
 import { othersLine } from '@/lib/components/notifications/rows';
-import { discrepancyLabel } from '../approvals/vocab';
+import { notCounted } from '../leaks/not-counted';
 import { noDataCtaFor } from '../leaks/states';
 import type { Caller } from './caller';
 import { CalcRows, type CalcBasis } from './calc-rows';
@@ -265,9 +264,6 @@ async function Hero(ctx: Ctx) {
 
   const canProve = flags.leakProof && canSeeRoute(role, '/dashboard/leaks/proof');
   const proofHref = canProve ? '/dashboard/leaks/proof' : canDrill ? drillHref : null;
-  // What is not counted: the ONE exclusion list behind the leak (LEAK_EXCLUDED_TYPES) in the
-  // product's names for the kinds of gap, and a duplicate the team marked "not a duplicate".
-  const notCounted = [...LEAK_EXCLUDED_TYPES.map((type) => discrepancyLabel(ta, type)), t('hero.calcNotDuplicate')];
 
   // "איך הגענו לסכום?" — the calculation, opened in place (leak month only): the rows load on the
   // first open (CalcRows); the rule, what waits and the full breakdown are rendered here.
@@ -291,7 +287,7 @@ async function Hero(ctx: Ctx) {
               <p>{t('hero.calcCounted')}</p>
               <p className="mt-1">{t('hero.calcNotCounted')}</p>
               <ul className="list-disc ps-5 marker:text-fg-tertiary" data-testid="hero-calc-excluded">
-                {notCounted.map((label) => (
+                {notCounted(ta, t).map((label) => (
                   <li key={label}>{label}</li>
                 ))}
               </ul>

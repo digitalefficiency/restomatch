@@ -35,10 +35,14 @@ const EXPECTED: Expected[] = [
   { id: 'health-digest-0645', queue: 'health-digest', repeat: { pattern: '45 6 * * *', tz: TZ }, slot: { at: '2026-11-01T04:45:00.000Z', label: '2026-11-01T06:45' } },
   { id: 'price-alerts-07', queue: 'price-alerts', repeat: { pattern: '0 7 * * *', tz: TZ }, slot: { at: '2026-11-01T05:00:00.000Z', label: '2026-11-01T07:00' } },
   { id: 'monthly-report-1st-0745', queue: 'monthly-report', repeat: { pattern: '45 7 1 * *', tz: TZ }, slot: { at: '2026-11-01T05:45:00.000Z', label: '2026-11-01T07:45' } },
+  // 2026-11-01 is a Sunday.
+  { id: 'weekly-digest-sun-0800', queue: 'weekly-digest', repeat: { pattern: '0 8 * * 0', tz: TZ }, slot: { at: '2026-11-01T06:00:00.000Z', label: '2026-11-01T08:00' } },
+  { id: 'allocation-deadline-0815', queue: 'allocation-deadline', repeat: { pattern: '15 8 * * *', tz: TZ }, slot: { at: '2026-11-01T06:15:00.000Z', label: '2026-11-01T08:15' } },
   { id: 'recovery-reminders-0830', queue: 'recovery-reminders', repeat: { pattern: '30 8 * * *', tz: TZ }, slot: { at: '2026-11-01T06:30:00.000Z', label: '2026-11-01T08:30' } },
   { id: 'order-reminders-09', queue: 'order-reminders', repeat: { pattern: '0 9 * * *', tz: TZ }, slot: { at: '2026-11-01T07:00:00.000Z', label: '2026-11-01T09:00' } },
   { id: 'supplier-delays-10', queue: 'supplier-delays', repeat: { pattern: '0 10 * * *', tz: TZ }, slot: { at: '2026-11-01T08:00:00.000Z', label: '2026-11-01T10:00' } },
   { id: 'end-of-day-report-19', queue: 'end-of-day-report', repeat: { pattern: '0 19 * * *', tz: TZ }, slot: { at: '2026-11-01T17:00:00.000Z', label: '2026-11-01T19:00' } },
+  { id: 'missing-docs-8th-0800', queue: 'missing-docs', repeat: { pattern: '0 8 8 * *', tz: TZ }, slot: { at: '2026-11-08T06:00:00.000Z', label: '2026-11-08T08:00' } },
   { id: 'outbox-dispatch-60s', queue: 'outbox-dispatch', repeat: { every: 60_000 } },
   { id: 'ocr-sweep-5m', queue: 'ocr-sweep', repeat: { every: 5 * 60_000 } },
 ];
@@ -114,7 +118,7 @@ describe('cron.ts on the real Postgres queue shim', () => {
     // Interval schedules fire on every tick, labelled with their UTC slot.
     for (const e of EXPECTED.filter((x) => 'every' in x.repeat)) {
       const every = (e.repeat as { every: number }).every;
-      const at = new Date(Date.parse('2026-11-01T17:00:00.000Z') + 2 * every);
+      const at = new Date(Date.parse('2026-11-08T06:00:00.000Z') + 2 * every);
       const ids = await tickSchedules(sql, at);
       ids.forEach((id) => fired.add(id));
       expect(ids).toContain(e.id);

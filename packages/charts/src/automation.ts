@@ -21,7 +21,7 @@ import { LEAK_FILTER } from './leak-views';
  */
 
 /** Discrepancy types never asked back from a supplier. Mirrors api `NEVER_CLAIMABLE_TYPES` (pinned by an api test; charts may not import api). */
-export const AUTOMATION_NEVER_CLAIMABLE = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE'] as const;
+export const AUTOMATION_NEVER_CLAIMABLE = ['PRICE_LOWER', 'UNORDERED_ARRIVAL', 'MISSING_ON_INVOICE', 'QTY_SHORT'] as const;
 
 /**
  * audit_log actions that mean a human corrected an invoice (header/line edit,

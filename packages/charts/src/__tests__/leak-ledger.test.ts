@@ -143,11 +143,11 @@ describe('leak ledger · the money-state partition [G-14]', () => {
       inclVat: '1000.00',
       d: [
         { type: 'PRICE_HIGHER', delta: '100.00' },
-        { type: 'QTY_SHORT', delta: '50.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '50.00', status: 'accepted' },
         { type: 'UNIT_MISMATCH', delta: '20.00', status: 'rejected' },
         { type: 'PRICE_HIGHER', delta: '5.00', status: 'accepted', tolerated: true },
         // An accept with no person AND no engine rule (legacy / seeded) stays a plain accept.
-        { type: 'QTY_SHORT', delta: '2.00', status: 'accepted', decidedAt: null },
+        { type: 'QTY_OVER', delta: '2.00', status: 'accepted', decidedAt: null },
         { type: 'PRICE_HIGHER', severity: 'info', delta: '9.00' },
         { type: 'PRICE_LOWER', delta: '7.00' },
         { type: 'QTY_OVER', delta: '3.33', status: 'escalated' },
@@ -161,15 +161,16 @@ describe('leak ledger · the money-state partition [G-14]', () => {
       status: 'paid',
       paidAt,
       d: [
-        { type: 'QTY_SHORT', delta: '10.00', status: 'accepted', claim: claim('claimed', 1000) },
-        { type: 'QTY_SHORT', delta: '11.00', status: 'accepted', claim: claim('letter_sent', 1100) },
-        { type: 'QTY_SHORT', delta: '12.00', status: 'accepted', claim: claim('acknowledged', 1200) },
-        { type: 'QTY_SHORT', delta: '13.00', status: 'accepted', claim: claim('disputed', 1300) },
-        { type: 'QTY_SHORT', delta: '14.00', status: 'accepted', claim: claim('credited', 1400, 1400) },
-        { type: 'QTY_SHORT', delta: '15.00', status: 'resolved', claim: claim('recovered', 1500, 1500) },
-        { type: 'QTY_SHORT', delta: '16.00', status: 'rejected', claim: claim('written_off', 1600, 0) },
+        { type: 'QTY_OVER', delta: '10.00', status: 'accepted', claim: claim('claimed', 1000) },
+        { type: 'QTY_OVER', delta: '11.00', status: 'accepted', claim: claim('letter_sent', 1100) },
+        { type: 'QTY_OVER', delta: '12.00', status: 'accepted', claim: claim('acknowledged', 1200) },
+        { type: 'QTY_OVER', delta: '13.00', status: 'accepted', claim: claim('disputed', 1300) },
+        { type: 'QTY_OVER', delta: '14.00', status: 'accepted', claim: claim('credited', 1400, 1400) },
+        { type: 'QTY_OVER', delta: '15.00', status: 'resolved', claim: claim('recovered', 1500, 1500) },
+        { type: 'QTY_OVER', delta: '16.00', status: 'rejected', claim: claim('written_off', 1600, 0) },
         { type: 'MISSING_ON_INVOICE', delta: '17.00', status: 'accepted' },
-        { type: 'QTY_SHORT', delta: '18.00', status: 'accepted' },
+        { type: 'QTY_SHORT', delta: '19.00', status: 'accepted' }, // nobody billed it (owner 02.01.2027)
+        { type: 'QTY_OVER', delta: '18.00', status: 'accepted' },
       ],
     });
     // Last month: out of this month's partition.
@@ -184,14 +185,14 @@ describe('leak ledger · the money-state partition [G-14]', () => {
       disputed: 1300,
       credited: 1400,
       recovered: 1500,
-      waived: 2000 + 500 + 1600, // never MISSING_ON_INVOICE (owner 31.10)
+      waived: 2000 + 500 + 1600, // never MISSING_ON_INVOICE (owner 31.10), never QTY_SHORT (owner 02.01.2027)
     });
     // Σ states = the post-#211 hero to the agora; before #211 main's hero still adds the ₪17.00.
     const missing = HERO_HAS_211 ? 0 : 1700;
     expect(p.heroAgorot).toBe(await heroAgorot(rid));
     expect(p.heroAgorot - missing).toBe(p.totalAgorot);
     expect(p.driftAgorot).toBe(missing);
-    expect(p.rowCount).toBe(14); // info, PRICE_LOWER and MISSING_ON_INVOICE never enter
+    expect(p.rowCount).toBe(14); // info, PRICE_LOWER, MISSING_ON_INVOICE and QTY_SHORT never enter
     expect(Object.keys(p.states).sort()).toEqual([...MONEY_STATES].sort());
 
     const last = await computeLeakPartition(db, rid, { period: 'last_month', now: NOW });
@@ -205,7 +206,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     await a.invoice({ inclVat: '1000.00', d: [{ type: 'PRICE_HIGHER', delta: '10.00' }] });
     const bInv = await b.invoice({
       inclVat: '1000.00',
-      d: [{ type: 'QTY_SHORT', delta: '99.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 9900 } }],
+      d: [{ type: 'QTY_OVER', delta: '99.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 9900 } }],
     });
     const rows = await computeLeakLedger(db, a.rid, SPEC);
     expect(rows.map((r) => r.invoiceId)).not.toContain(bInv.invoiceId);
@@ -215,8 +216,9 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     expect((await computeLeakPartition(db, b.rid, SPEC)).states.to_offset).toBe(9900);
   });
 
-  it('the canary scenarios, persisted: ₪32.00 and ₪5.63 to the agora', async () => {
-    // Hand-computed numbers of packages/matching leak-canary (read-only use; files untouched).
+  it('the canary scenarios, persisted: of the ₪32.00 the ₪16.00 nobody billed stays out; ₪5.63 to the agora', async () => {
+    // Hand-computed numbers of packages/matching leak-canary (read-only use; files untouched): 10 ordered,
+    // 8 came, 8 billed at ₪10 instead of ₪8. The two that did not come were not billed: no leak (owner 02.01.2027).
     const { rid, invoice } = await setup();
     await invoice({
       inclVat: '93.60',
@@ -227,8 +229,8 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     });
     await invoice({ inclVat: '35.10', d: [{ type: 'PRICE_HIGHER', severity: 'block', delta: '5.63' }] });
     const p = await computeLeakPartition(db, rid, SPEC);
-    expect(p).toMatchObject({ totalAgorot: 3200 + 563, heroAgorot: 3763, driftAgorot: 0 });
-    expect(p.states.undecided).toBe(3763);
+    expect(p).toMatchObject({ totalAgorot: 1600 + 563, heroAgorot: 2163, driftAgorot: 0 });
+    expect(p.states.undecided).toBe(2163);
   });
 
   it('one allocator: a claim holds its persisted amount first; undecided rows get only what is left', async () => {
@@ -239,7 +241,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
       d: [
         { type: 'PRICE_HIGHER', delta: '80.00', createdAt: new Date('2026-10-10T09:00:00Z') },
         {
-          type: 'QTY_SHORT',
+          type: 'QTY_OVER',
           delta: '50.00',
           status: 'accepted',
           createdAt: new Date('2026-10-10T09:05:00Z'),
@@ -249,7 +251,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     });
     const rows = await computeLeakLedger(db, rid, SPEC);
     const by = Object.fromEntries(rows.map((r) => [r.type, r]));
-    expect(by.QTY_SHORT).toMatchObject({ tier: 1, cappedAgorot: 5000, moneyState: 'to_offset', claimAmountAgorot: 5000 });
+    expect(by.QTY_OVER).toMatchObject({ tier: 1, cappedAgorot: 5000, moneyState: 'to_offset', claimAmountAgorot: 5000 });
     expect(by.PRICE_HIGHER).toMatchObject({ tier: 3, rawAgorot: 8000, cappedAgorot: 5000, moneyState: 'undecided' });
     const p = await computeLeakPartition(db, rid, SPEC);
     expect(p).toMatchObject({ totalAgorot: 10000, heroAgorot: 10000, driftAgorot: 0 });
@@ -290,6 +292,21 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     expect(p.driftAgorot).toBe(HERO_HAS_211 ? 0 : 1700 + 1800 + 1900);
   });
 
+  it('QTY_SHORT never enters the partition, whatever was decided (owner 02.01.2027)', async () => {
+    const { rid, invoice } = await setup();
+    await invoice({
+      inclVat: '1000.00',
+      d: [
+        { type: 'QTY_SHORT', delta: '17.00' },
+        { type: 'QTY_SHORT', delta: '18.00', status: 'accepted' },
+        { type: 'QTY_SHORT', delta: '19.00', status: 'rejected' },
+        { type: 'QTY_OVER', delta: '10.00' }, // billed and did not come: that one is the leak
+      ],
+    });
+    expect((await computeLeakLedger(db, rid, SPEC)).map((r) => r.type)).toEqual(['QTY_OVER']);
+    expect(await computeLeakPartition(db, rid, SPEC)).toMatchObject({ totalAgorot: 1000, heroAgorot: 1000, driftAgorot: 0 });
+  });
+
   it('"not a duplicate" leaves the ledger, like the hero', async () => {
     const { rid, invoice } = await setup();
     await invoice({ inclVat: '585.00', d: [{ type: 'DUPLICATE_INVOICE', delta: '585.00', status: 'rejected' }] });
@@ -303,7 +320,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
       inclVat: '1000.00',
       d: [
         {
-          type: 'QTY_SHORT',
+          type: 'QTY_OVER',
           delta: '100.00',
           status: 'accepted',
           claim: { status: 'written_off', amountAgorot: 10000, creditedAgorot: 3000 },
@@ -327,7 +344,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
     const { rid, invoice } = await setup();
     await invoice({
       inclVat: '1000.00',
-      d: [{ type: 'QTY_SHORT', delta: '50.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 3000 } }],
+      d: [{ type: 'QTY_OVER', delta: '50.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 3000 } }],
     });
     const p = await computeLeakPartition(db, rid, SPEC);
     expect(p).toMatchObject({ totalAgorot: 3000, heroAgorot: 5000, driftAgorot: 2000 });
@@ -336,7 +353,7 @@ describe('leak ledger · the money-state partition [G-14]', () => {
   it('agrees with the view summary for any period', async () => {
     const { rid, invoice } = await setup();
     await invoice({ date: LAST_MONTH, inclVat: '70.00', d: [{ type: 'PRICE_HIGHER', delta: '90.00' }] });
-    await invoice({ inclVat: '300.00', d: [{ type: 'QTY_SHORT', delta: '12.34', status: 'accepted' }] });
+    await invoice({ inclVat: '300.00', d: [{ type: 'QTY_OVER', delta: '12.34', status: 'accepted' }] });
     for (const period of ['this_month', 'last_month', 'ytd', 'last_12m'] as const) {
       const spec = { period, now: NOW };
       const p = await computeLeakPartition(db, rid, spec);
@@ -359,14 +376,14 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
         // Detected before payment → caught, though the invoice is paid now.
         { type: 'PRICE_HIGHER', delta: '10.00', createdAt: new Date('2026-10-11T08:00:00Z') },
         // Detected after payment (a re-match) → not caught.
-        { type: 'QTY_SHORT', delta: '20.00', createdAt: new Date('2026-10-13T08:00:00Z') },
+        { type: 'UNORDERED_ITEM', delta: '20.00', createdAt: new Date('2026-10-13T08:00:00Z') },
       ],
     });
     await invoice({ inclVat: '1000.00', d: [{ type: 'QTY_OVER', delta: '30.00' }] }); // unpaid → caught
     const rows = await computeLeakLedger(db, rid, SPEC);
     const by = Object.fromEntries(rows.map((r) => [r.type, r]));
     expect(by.PRICE_HIGHER).toMatchObject({ invoicePaid: true, paidAt: paidAt.toISOString(), caughtBeforePayment: true });
-    expect(by.QTY_SHORT).toMatchObject({ invoicePaid: true, caughtBeforePayment: false, moneyState: 'undecided' });
+    expect(by.UNORDERED_ITEM).toMatchObject({ invoicePaid: true, caughtBeforePayment: false, moneyState: 'undecided' });
     expect(by.QTY_OVER).toMatchObject({ invoicePaid: false, paidAt: null, caughtBeforePayment: true });
     expect(by.PRICE_HIGHER!.paidSource).toBe('interim');
     expect(by.QTY_OVER!.paidSource).toBeNull();
@@ -397,7 +414,7 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
       paidAt: new Date('2026-10-20T08:00:00Z'),
       d: [{ type: 'PRICE_HIGHER', delta: '10.00', createdAt: new Date('2026-10-12T08:00:00Z') }],
     });
-    const b = await invoice({ inclVat: '100.00', d: [{ type: 'QTY_SHORT', delta: '20.00' }] }); // half paid
+    const b = await invoice({ inclVat: '100.00', d: [{ type: 'QTY_OVER', delta: '20.00' }] }); // half paid
     const c = await invoice({ inclVat: '100.00', d: [{ type: 'QTY_OVER', delta: '30.00' }] }); // no allocations
     const e = await invoice({ inclVat: '100.00', d: [{ type: 'UNIT_MISMATCH', delta: '10.00' }] }); // short-paid
     const [sup] = (await db.execute(sql`SELECT supplier_id FROM invoices WHERE id = ${a.invoiceId}`)) as unknown as Array<{
@@ -463,12 +480,12 @@ describe('caught before payment = detection or decision precedes paid_at [G-14]'
       inclVat: '1000.00',
       d: [
         { type: 'PRICE_HIGHER', delta: '5.00', status: 'accepted', tolerated: true },
-        { type: 'QTY_SHORT', delta: '6.00', status: 'accepted', decidedAt: null },
+        { type: 'QTY_OVER', delta: '6.00', status: 'accepted', decidedAt: null },
       ],
     });
     const [inv] = await computeLeakBreakdown(db, rid, { now: NOW });
     const t = Object.fromEntries(inv!.lines.map((l) => [l.type, l.tolerated]));
-    expect(t).toEqual({ PRICE_HIGHER: true, QTY_SHORT: false });
+    expect(t).toEqual({ PRICE_HIGHER: true, QTY_OVER: false });
   });
 
   it('reads invoices.paid_at and discrepancies.basis once H-03 / G-03 add them (same SQL)', async () => {
@@ -524,7 +541,7 @@ describe('G-14 Q3 · every screen counts the same shekel the same way', () => {
       d: [
         // The engine auto-approved it within tolerance (owner M7): waived, never claimed.
         { type: 'PRICE_HIGHER', delta: '5.00', status: 'accepted', tolerated: true },
-        { type: 'QTY_SHORT', delta: '6.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '6.00', status: 'accepted' },
         { type: 'QTY_OVER', delta: '7.00', status: 'open' },
         { type: 'UNORDERED_ITEM', delta: '8.00', status: 'rejected' },
       ],
@@ -568,14 +585,14 @@ describe('G-14 Q3 · every screen counts the same shekel the same way', () => {
     await invoice({
       inclVat: '8.00',
       d: [
-        { type: 'QTY_SHORT', delta: '10.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '10.00', status: 'accepted' },
         { type: 'QTY_OVER', delta: '5.00', status: 'open' },
         { type: 'UNORDERED_ITEM', delta: '4.00', status: 'rejected' },
       ],
     });
     // A zero total and a NULL total cap everything at ₪0 (the hero's rule).
-    await invoice({ inclVat: '0.00', d: [{ type: 'QTY_SHORT', delta: '10.00', status: 'accepted' }, { type: 'QTY_OVER', delta: '5.00' }] });
-    const { invoiceId: nullTotal } = await invoice({ inclVat: '1.00', d: [{ type: 'QTY_SHORT', delta: '7.00', status: 'accepted' }] });
+    await invoice({ inclVat: '0.00', d: [{ type: 'QTY_OVER', delta: '10.00', status: 'accepted' }, { type: 'QTY_OVER', delta: '5.00' }] });
+    const { invoiceId: nullTotal } = await invoice({ inclVat: '1.00', d: [{ type: 'QTY_OVER', delta: '7.00', status: 'accepted' }] });
     await db.execute(sql`UPDATE invoices SET total_incl_vat = NULL, total_excl_vat = NULL WHERE id = ${nullTotal}`);
 
     const hero = await computeLeakHero(db, rid, { now: NOW });
@@ -590,7 +607,7 @@ describe('G-14 Q3 · every screen counts the same shekel the same way', () => {
   it('S4–S7: "claimed" has one basis (the ledger claim states) on every screen; found = hero leak', async () => {
     const { rid, invoice } = await setup();
     // S4: a live claim held at a binding cap (₪8 invoice, ₪10 accepted, claim ₪8).
-    await invoice({ inclVat: '8.00', d: [{ type: 'QTY_SHORT', delta: '10.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 800 } }] });
+    await invoice({ inclVat: '8.00', d: [{ type: 'QTY_OVER', delta: '10.00', status: 'accepted', claim: { status: 'claimed', amountAgorot: 800 } }] });
     // S5: a live claim on a row a person later rejected (letter already sent) + an accepted ₪3.
     await invoice({
       inclVat: '1000.00',
@@ -608,7 +625,7 @@ describe('G-14 Q3 · every screen counts the same shekel the same way', () => {
     await invoice({
       inclVat: '12.00',
       d: [
-        { type: 'QTY_SHORT', delta: '8.00', status: 'accepted' },
+        { type: 'QTY_OVER', delta: '8.00', status: 'accepted' },
         { type: 'UNORDERED_ITEM', delta: '3.00', status: 'rejected' },
         { type: 'PRICE_HIGHER', delta: '5.00', status: 'open' },
       ],

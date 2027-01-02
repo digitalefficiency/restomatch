@@ -61,6 +61,7 @@ export const components: Shape<typeof he> = {
     consolidatedReceivedNumbered: 'ได้รับบิลรวม {number}',
     inclVat: '{amount} รวม VAT',
     matchesOrder: 'ตรงกับใบสั่งซื้อและการรับสินค้า',
+    matchesReceipt: 'ตรงกับสินค้าที่ได้รับ', // review
     awaitingDeliveryNotes: 'รอเทียบกับใบส่งของสัปดาห์นี้',
     invoiceMatchedNumbered: 'ตรวจเทียบบิล {number} แล้ว',
     discrepancyOne: 'ไม่ตรงกัน 1 รายการ',

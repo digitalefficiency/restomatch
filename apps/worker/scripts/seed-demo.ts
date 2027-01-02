@@ -531,6 +531,7 @@ async function main() {
           pendingLink: feed.pendingLink,
           poMatched: feed.poMatched,
           reviewCount: feed.reviewCount,
+          shortCount: feed.shortCount,
           status: result.status,
         },
         createdAt: new Date(receivedAt.getTime() + 60 * 1000),

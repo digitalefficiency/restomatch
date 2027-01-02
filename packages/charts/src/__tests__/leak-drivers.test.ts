@@ -23,7 +23,7 @@ async function seed() {
   const sup = async (name: string) => (await db.insert(suppliers).values({ restaurantId: r!.id, name }).returning())[0]!.id;
   const ids = { meat: await sup('קצביית הכרם'), veg: await sup('ירקות השרון'), fish: await sup('דגי הים'), dairy: await sup('מחלבת הגליל'), oil: await sup('שמנים') };
   let n = 0;
-  type Line = string | { delta: string; type?: 'PRICE_HIGHER' | 'QTY_SHORT'; productId?: string };
+  type Line = string | { delta: string; type?: 'PRICE_HIGHER' | 'QTY_OVER'; productId?: string };
   async function inv(supplierId: string, date: string, deltas: Line[], total: string | null = '10000') {
     n += 1;
     const [i] = await db
@@ -92,12 +92,12 @@ describe('computeLeakDrivers', () => {
     const OCT = (d: number) => `2026-10-${String(d).padStart(2, '0')}T09:00:00Z`;
     const SEP = (d: number) => `2026-09-${String(d).padStart(2, '0')}T09:00:00Z`;
     // Over the cap, 3 lines across 2 products and 2 types: 100 + 33.33 + 0.01 = 133.34 → capped at 100.
-    await inv(ids.meat, OCT(3), [{ delta: '100.00', productId: beef }, { delta: '33.33', type: 'QTY_SHORT', productId: milk }, { delta: '0.01' }], '100');
+    await inv(ids.meat, OCT(3), [{ delta: '100.00', productId: beef }, { delta: '33.33', type: 'QTY_OVER', productId: milk }, { delta: '0.01' }], '100');
     await inv(ids.meat, OCT(4), [{ delta: '7.00', productId: beef }]);
     await inv(ids.dairy, OCT(5), [{ delta: '19.99', productId: milk }], null); // NULL total → 0
-    await inv(ids.dairy, OCT(6), [{ delta: '5.55', type: 'QTY_SHORT', productId: milk }]);
+    await inv(ids.dairy, OCT(6), [{ delta: '5.55', type: 'QTY_OVER', productId: milk }]);
     await inv(ids.veg, OCT(7), [{ delta: '2.00' }, { delta: '2.00' }, { delta: '2.00' }], '5'); // 6 → 5: remainder rule
-    await inv(ids.meat, SEP(3), [{ delta: '60.00', productId: beef }, { delta: '60.00', type: 'QTY_SHORT' }], '90');
+    await inv(ids.meat, SEP(3), [{ delta: '60.00', productId: beef }, { delta: '60.00', type: 'QTY_OVER' }], '90');
     await inv(ids.fish, SEP(4), [{ delta: '11.11' }]);
     const view = { period: 'this_month' as const, now: NOW };
     for (const by of DRIVER_DIMENSIONS) {
@@ -176,7 +176,7 @@ describe('computeLeakDrivers', () => {
   it('groups use the same keys and labels as the explorer group-by (leak-views GROUP_SQL); under the cap, the same ₪', async () => {
     const { rid, ids, inv, product } = await seed();
     const beef = await product('אנטריקוט');
-    await inv(ids.meat, '2026-10-03T09:00:00Z', [{ delta: '12.00', productId: beef }, { delta: '3.00', type: 'QTY_SHORT' }]);
+    await inv(ids.meat, '2026-10-03T09:00:00Z', [{ delta: '12.00', productId: beef }, { delta: '3.00', type: 'QTY_OVER' }]);
     await inv(ids.veg, '2026-10-04T09:00:00Z', [{ delta: '4.40', productId: beef }]);
     const view = { period: 'this_month' as const, now: NOW };
     for (const by of DRIVER_DIMENSIONS) {

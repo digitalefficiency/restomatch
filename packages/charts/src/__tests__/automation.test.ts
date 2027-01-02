@@ -329,10 +329,11 @@ describe('automationKpis · ₪ funnel (agorot) and automation runs', () => {
     const run = await t.matchRun(inv, MON);
     const d1 = await t.finding(run, { delta: '60.50', status: 'accepted', resolvedAt: MON, human: true });
     // Capped: 60.50 + 70.25 = 130.75 > invoice total 100 → found 100.00.
-    await t.finding(run, { type: 'QTY_SHORT', delta: '70.25', status: 'open' });
+    await t.finding(run, { type: 'QTY_OVER', delta: '70.25', status: 'open' });
     // Never claimable / not leak: out of "decided".
     await t.finding(run, { type: 'MISSING_ON_INVOICE', delta: '5.00', status: 'accepted', resolvedAt: MON, human: true });
     await t.finding(run, { type: 'PRICE_LOWER', delta: '3.00', status: 'accepted', resolvedAt: MON, human: true });
+    await t.finding(run, { type: 'QTY_SHORT', delta: '8.00', status: 'accepted', resolvedAt: MON, human: true });
 
     await db.insert(recoveryClaims).values({
       restaurantId: t.rid,
