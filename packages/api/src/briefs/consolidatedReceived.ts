@@ -1,3 +1,4 @@
+import { bidiName } from '../notifications/copy';
 import { briefCopy } from './copy';
 import { goLink } from './links';
 import { briefHtml } from './render';
@@ -26,7 +27,7 @@ export function consolidatedReceivedBrief(input: ConsolidatedReceivedInput): Bri
   const deepLink = goLink(input.baseUrl, input.restaurantId, `/dashboard/invoices/${encodeURIComponent(input.invoiceId)}`);
   const from = day(input.periodStart);
   const to = day(input.periodEnd);
-  const subject = c.subject(input.supplierName);
+  const subject = c.subject(input.supplierName && bidiName(input.supplierName, locale));
   const line = [
     subject,
     input.deliveryNotes > 0 ? c.notes(input.deliveryNotes) : null,

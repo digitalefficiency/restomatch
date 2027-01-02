@@ -1,6 +1,7 @@
 import { owedAgorot } from '../recovery/owed';
 import { LEAK_EXCLUDED_TYPES, computeLeakReport } from '@restomatch/charts';
 import { and, eq, isNull, monthlyReports, restaurants, sql, type Database } from '@restomatch/db';
+import { bidiName } from '../notifications/copy';
 import { EMAIL_COLORS as C, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
 import { isFeatureOn } from '../lib/featureGate';
 import { computeRecoverySummary, returnedInMonth, syncClaims } from '../recovery/service';
@@ -436,8 +437,13 @@ export function supplierLabel(s: MonthlyReportSupplier, locale: ReportLocale): s
 /** `share: false` leaves the percent out (see showsReportPct). */
 export function nextActionText(a: NextAction, locale: ReportLocale, share = true): string {
   const fn = COPY[locale].action[a.code] as (p: Params, f: Fmt, share?: boolean) => string;
-  return fn(a.params, reportFormatter(locale), share);
+  // The only words among an action's numbers are a supplier's name.
+  const params = Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, typeof v === 'string' ? bidiName(v, locale) : v]));
+  return fn(params, reportFormatter(locale), share);
 }
+
+/** The supplier's name in a line where its sum and share follow it. */
+const supplierInLine = (s: MonthlyReportSupplier, locale: ReportLocale) => bidiName(supplierLabel(s, locale), locale);
 
 /** Fewer checked invoices than this, and a percent says nothing (the web's `THIN_BASE_INVOICES`; a test holds them equal). */
 export const REPORT_PCT_MIN_INVOICES = 5;
@@ -489,7 +495,7 @@ export function monthlyReportEmail(
       ${data.recoveryTracked === false ? '' : row(c.outstanding, ilsSpan(f.ils(data.outstandingAgorot)))}
     </table>
     ${h2(c.topSuppliers)}
-    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierLabel(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))}${share ? ` (${esc(f.pct(s.leakPct))})` : ''}`))}
+    ${list(data.topSuppliers.map((s) => `<strong>${esc(supplierInLine(s, locale))}</strong> — ${ilsSpan(f.ils(s.leakAgorot))}${share ? ` (${esc(f.pct(s.leakPct))})` : ''}`))}
     ${h2(c.topIssues)}
     ${list(data.topIssues.map((i) => `${esc(issueLabel(i.type, locale))} — ${ilsSpan(f.ils(i.amountAgorot))} · ${i.count}`))}
     ${h2(c.nextActions)}
@@ -515,7 +521,7 @@ export function monthlyReportEmail(
       : [`${c.returned}: ${f.ils(data.returnedAgorot)}`, `${c.outstanding}: ${f.ils(data.outstandingAgorot)}`]),
     '',
     `${c.topSuppliers}:`,
-    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierLabel(s, locale)} — ${f.ils(s.leakAgorot)}${share ? ` (${f.pct(s.leakPct)})` : ''}`),
+    ...data.topSuppliers.map((s, i) => `${i + 1}. ${supplierInLine(s, locale)} — ${f.ils(s.leakAgorot)}${share ? ` (${f.pct(s.leakPct)})` : ''}`),
     '',
     `${c.topIssues}:`,
     ...data.topIssues.map((x, i) => `${i + 1}. ${issueLabel(x.type, locale)} — ${f.ils(x.amountAgorot)}`),
@@ -546,7 +552,7 @@ export function monthlyReportWhatsApp(
       (data.recoveryTracked === false ? '' : ` · ${c.returned}: ${f.ils(data.returnedAgorot)}`),
   ];
   const top = data.topSuppliers[0];
-  if (top) lines.push(`${c.topSupplier}: ${supplierLabel(top, locale)} (${f.ils(top.leakAgorot)})`);
+  if (top) lines.push(`${c.topSupplier}: ${supplierInLine(top, locale)} (${f.ils(top.leakAgorot)})`);
   const first = data.nextActions[0];
   if (first) lines.push(`➜ ${nextActionText(first, locale, share)}`);
   // Truncate the body, never the link (it goes last and must survive).

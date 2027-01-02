@@ -12,6 +12,7 @@ import {
   type UserRole,
 } from '@restomatch/db';
 import { isFeatureOn } from '../lib/featureGate';
+import { bidiName } from '../notifications/copy';
 import { enqueueNotification } from '../notifications/outbox';
 import { MANAGER_ROLES, recipientsForRestaurant } from '../notifications/recipients';
 import { emailLink, renderEmail, ilsSpan, type RenderedEmail } from '../notifications/templates';
@@ -158,7 +159,7 @@ export function recoveryReminderEmail(args: {
   const supplierCount = new Set(args.suppliers.map((s) => s.supplierId ?? s.supplierName)).size;
   const ils = (a: number) => chaseMoney(a, locale);
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const name = (s: OverdueSupplier) => (en && s.supplierNameEn ? s.supplierNameEn : s.supplierName);
+  const name = (s: OverdueSupplier) => bidiName(en && s.supplierNameEn ? s.supplierNameEn : s.supplierName, locale);
   const go = (to: string) =>
     args.appUrl
       ? args.restaurantId

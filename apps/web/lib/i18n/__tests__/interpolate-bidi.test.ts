@@ -44,6 +44,20 @@ describe('interpolate: direction-aware bidi isolation (copy-rtl-13)', () => {
     expect(interpolate('Order from {s}', { s: 'ירקות השרון' }, 'en-GB')).toBe('Order from ירקות השרון');
   });
 
+  it('a name that a number follows is isolated: the number would join it on its other side', () => {
+    const he = (tpl: string, vars: Record<string, string | number>) => interpolate(tpl, vars);
+    expect(he('{s} · {count, plural, one {בקשה אחת} other {# בקשות}}', { s: 'Coca-Cola', count: 3 })).toBe(`${iso('Coca-Cola')} · 3 בקשות`);
+    expect(he('{s} · {count, plural, one {בקשה אחת} other {# בקשות}}', { s: 'Coca-Cola', count: 1 })).toBe('Coca-Cola · בקשה אחת');
+    expect(he('טיוטה ל{s} ({n})', { s: 'Tnuva', n: '4471' })).toBe(`טיוטה ל${iso('Tnuva')} (4471)`);
+    expect(he('{s} · {n} פריטים', { s: 'תנובה', n: 3 })).toBe('תנובה · 3 פריטים');
+    // Formatted ₪ carries its own mark before the digits, so it stays where it is.
+    expect(he('{s} · {ils}', { s: 'Coca-Cola', ils: '\u200f1,240 \u200f₪' })).toBe('Coca-Cola · \u200f1,240 \u200f₪');
+    // Another name in between does not separate them: both are isolated.
+    expect(he('{a} · {b} · {n}', { a: 'Acme', b: 'Coca-Cola', n: 3 })).toBe(`${iso('Acme')} · ${iso('Coca-Cola')} · 3`);
+    expect(interpolate('{s} (2 lines)', { s: 'ירקות השרון' }, 'en-GB')).toBe(`${iso('ירקות השרון')} (2 lines)`);
+    expect(he('{s} · {n}', { s: '{s}', n: 3 })).toBe('{s} · 3'); // a slot that is filled later
+  });
+
   it('pure numerals and same-script values pass through byte-identical', () => {
     expect(interpolate('{n} פריטים אצל {s}', { n: 1234, s: 'תנובה' })).toBe('1234 פריטים אצל תנובה');
     expect(interpolate('{a} {b}', { a: 1 })).toBe('1 {b}');

@@ -5,6 +5,7 @@ import { recordAudit } from '../audit';
 import { heldRolesOf, holderOf, type HeldRoles } from '../invoices/holders';
 import { areaTimeZoneOf, daysBetweenIn, loadPassOns, type GapRole } from '../invoices/holding';
 import { discrepancyDecidableSql } from '../lifecycle/predicates';
+import { bidiName } from '../notifications/copy';
 import { briefCopy } from './copy';
 import { goLink } from './links';
 import { findingIdentity } from './matchAlert';
@@ -188,9 +189,10 @@ interface SectionContext extends BriefContext {
 function itemLines(ctx: SectionContext, gaps: readonly WaitingGap[]): BriefHtmlLine[] {
   const c = briefCopy(ctx.locale).waiting;
   const go = (to: string) => goLink(ctx.baseUrl, ctx.restaurantId, to);
+  const nameOf = (g: WaitingGap) => (ctx.locale === 'en' ? g.supplierNameEn : null) ?? g.supplierName;
   const lines: BriefHtmlLine[] = gaps.slice(0, WAITING_ITEMS_SHOWN).map((g) => ({
     text: c.item(
-      (ctx.locale === 'en' ? g.supplierNameEn : null) ?? g.supplierName,
+      nameOf(g) && bidiName(nameOf(g)!, ctx.locale),
       g.invoiceNumber,
       basisIls(g.agorot, ctx.locale, { exact: true }),
       g.days,
