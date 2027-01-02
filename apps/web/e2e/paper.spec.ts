@@ -2,6 +2,7 @@ import { inflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO_RESTAURANT_NAME, OWNER_STATE } from './env';
 import { e2eSql } from './helpers';
+import { seededLeakMonth, seededMonthKey } from './seededMonth';
 
 /**
  * What comes out of the printer. A print button prints its own sheet and nothing beside it, a page printed from the
@@ -135,6 +136,15 @@ test("a month invoice's match prints as the letter to the supplier and its table
   await page.emulateMedia({ media: null });
   const match = await pages(page);
   expect(match.every((words) => words > 0), `words on each page: ${match.join(', ')}`).toBe(true);
+});
+
+test("the month's leak report prints the sum in ink, as it stands on the screen", async ({ page }) => {
+  await page.goto('/dashboard');
+  const offset = await seededLeakMonth(page.request);
+  await page.goto(`/dashboard/leaks/report${offset === 0 ? '' : `?month=${seededMonthKey(offset)}`}`);
+  await expect(page.getByTestId('report-leak')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('report-leak')).toHaveCSS('color', 'rgb(17, 17, 17)');
 });
 
 test("printed from the browser's menu, a page is without the app around it", async ({ page }) => {

@@ -186,7 +186,6 @@ export default async function LeakReportPage({
           #leak-report { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; margin: 0; padding: 0;
             color: #111 !important; background: #fff !important; border: 0 !important; box-shadow: none !important; }
           #leak-report * { color: #111 !important; border-color: #ccc !important; background: transparent !important; box-shadow: none !important; }
-          #leak-report .rm-print-accent { color: #b4123a !important; }
           #leak-report .rm-bar { background: #b4123a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           #leak-report section { break-inside: avoid; }
         }
@@ -255,7 +254,7 @@ export default async function LeakReportPage({
                 —
               </p>
             ) : (
-              <p className="rm-print-accent text-5xl font-semibold tabular-nums text-ink" data-testid="report-leak" title={ils(hero.leakIls)}>
+              <p className="text-5xl font-semibold tabular-nums text-ink" data-testid="report-leak" title={ils(hero.leakIls)}>
                 <bdi>{ils(hero.leakIls)}</bdi>
               </p>
             )}
@@ -275,14 +274,18 @@ export default async function LeakReportPage({
                   vs={vs}
                   showAmount
                 />
-                <DeltaBadge
-                  current={hero.spendIls || null}
-                  previous={previous.spendIls}
-                  compare={view.compare}
-                  thinBase={tooEarlyForPct(hero, previous)}
-                  vs={vs}
-                  neutral
-                />
+                {/* The line above is the leak's. This one is the spend's, and says so. */}
+                <span className="inline-flex flex-wrap items-center gap-1 text-xs text-muted" data-testid="report-compare-spend">
+                  {tv('kpis.spend')}:
+                  <DeltaBadge
+                    current={hero.spendIls || null}
+                    previous={previous.spendIls}
+                    compare={view.compare}
+                    thinBase={tooEarlyForPct(hero, previous)}
+                    vs={vs}
+                    neutral
+                  />
+                </span>
               </div>
             ) : null}
           </div>

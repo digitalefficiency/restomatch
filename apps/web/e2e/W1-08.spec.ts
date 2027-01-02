@@ -283,6 +283,8 @@ test('report: like-for-like compare, the money partition adds up', async ({ page
     await expect(page.getByTestId('report-freshness')).not.toContainText(/פתוח/);
     await expect(page.getByTestId('report-compare')).toContainText(/ מול /);
   }
+  // Two changes stand there, of the leak and of the spend: the second one names itself.
+  await expect(page.getByTestId('report-compare-spend')).toContainText(/^רכש שנבדק:/);
   await expect(page.getByTestId('report-subtitle')).toContainText(DEMO_RESTAURANT_NAME);
   const parts = await amounts(page, 'report-part');
   const found = Number(await page.getByTestId('report-found').getAttribute('data-amount'));
