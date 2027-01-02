@@ -15,7 +15,11 @@
  *   re-order qty = ordered − max(received, billed)
  *
  * A backorder never adds or removes leak ₪: it only decides what goes on a draft.
+ *
+ * A quantity inside the restaurant's tolerance is the quantity (receiving/asOrdered):
+ * a few grams under a weighed order are not ordered again.
  */
+import { cameShort, type QtyTolerance } from '../receiving/asOrdered';
 
 export interface BackorderLineInput {
   poLineId: string;
@@ -55,23 +59,23 @@ export interface BackorderPlan {
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-export function planBackorder(input: readonly BackorderLineInput[]): BackorderPlan {
+export function planBackorder(input: readonly BackorderLineInput[], tolerance: QtyTolerance): BackorderPlan {
   const lines: BackorderLine[] = [];
   const notes: BackorderNote[] = [];
   let anyShortWithoutInvoice = false;
   for (const l of input) {
     const ordered = r3(l.qtyOrdered);
     const received = r3(Math.max(0, l.qtyReceived));
-    if (!(received < ordered)) continue; // not short
+    if (!cameShort(ordered, received, tolerance)) continue;
     if (l.qtyBilled === null) anyShortWithoutInvoice = true;
     const billed = l.qtyBilled === null ? 0 : r3(Math.max(0, l.qtyBilled));
     const covered = Math.max(received, billed);
     const qty = r3(ordered - covered);
-    if (qty <= 0) {
+    if (!cameShort(ordered, covered, tolerance)) {
       notes.push({ poLineId: l.poLineId, description: l.description, kind: 'billed_in_full' });
       continue;
     }
-    if (billed > received) notes.push({ poLineId: l.poLineId, description: l.description, kind: 'billed_in_part' });
+    if (cameShort(billed, received, tolerance)) notes.push({ poLineId: l.poLineId, description: l.description, kind: 'billed_in_part' });
     lines.push({ poLineId: l.poLineId, productId: l.productId, rawDescription: l.description, unit: l.unit, qty });
   }
   return { lines, notes, invoiceNotMatched: anyShortWithoutInvoice && lines.length > 0 };

@@ -38,6 +38,7 @@ import {
 } from '@restomatch/db';
 import { buildOrderGuide, lastOrderSentHere } from './guide';
 import { planBackorder, type BackorderLineInput, type BackorderPlan } from './backorder';
+import { qtyToleranceOf } from '../receiving/asOrdered';
 import {
   AUTOPILOT_REF_LIKES,
   PREPARED_NOTE,
@@ -402,7 +403,8 @@ export async function prepareBackorderDraft(
   db: Database,
   args: { restaurantId: string; goodsReceiptId: string; now: Date; expectedDeliveryAt?: Date | null },
 ): Promise<BackorderResult> {
-  if (!autopilotOption(await restaurantSettings(db, args.restaurantId), 'backorderDraft')) {
+  const settings = await restaurantSettings(db, args.restaurantId);
+  if (!autopilotOption(settings, 'backorderDraft')) {
     return { status: 'skipped', reason: 'option_off' };
   }
   const [gr] = await db
@@ -526,7 +528,7 @@ export async function prepareBackorderDraft(
       qtyBilled: matched || billedBy.has(l.id) ? billed : null,
     };
   });
-  const plan = planBackorder(input);
+  const plan = planBackorder(input, qtyToleranceOf(settings));
   if (plan.lines.length === 0) return { status: 'skipped', reason: 'nothing_to_reorder' };
 
   const priceOf = new Map(ordered.map((l) => [l.id, l.unitPriceExpected]));
