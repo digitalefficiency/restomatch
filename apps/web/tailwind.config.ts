@@ -9,7 +9,9 @@ import { tailwindPreset, typography } from '@restomatch/ui-tokens';
 
 const config: Config = {
   presets: [tailwindPreset as Partial<Config>],
-  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
+  // Not the tests: a search pattern in one of them was taken for a class. It became a rule no browser can read, and in
+  // the development build, which the browser tests run on, every rule after it was lost.
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}', '!./**/__tests__/**'],
   theme: {
     extend: {
       fontFamily: {
