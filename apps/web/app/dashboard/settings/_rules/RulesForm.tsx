@@ -6,7 +6,6 @@ import {
   Button,
   NumberField,
   StatusChip,
-  StatusDot,
   cn,
   useAnnounce,
   useToast,
@@ -325,25 +324,17 @@ export function RulesForm({
     const v = raw === null ? defaults[f.key] : toStored(raw, f.kind);
     return Number.isFinite(v) ? v : defaults[f.key];
   };
-  /** Differs from the engine default by value (the reference's rule): a stored override equal to it is "ברירת מחדל". */
+  /** Differs from the engine default by value (the reference's rule): a stored override equal to it is at the default. */
   const offDefault = (from: FormValues, f: FieldDef) =>
     Math.abs(valueOf(from, f) - defaults[f.key]) > 1e-9;
 
+  /** What a field says of itself: nothing at its default, that it was changed, or that the change is not saved. */
   const chipFor = (fields: FieldDef[]) => {
     if (canEdit && fields.some((f) => isFieldDirty(values, saved, defaults, f))) {
       // An unsaved form is a state of the interface, not a warning (SPEC §2): info, the word carries it.
       return <StatusChip tone="info" label={t('thresholds.unsaved')} />;
     }
-    return fields.some((f) => offDefault(saved, f)) ? (
-      <StatusChip tone="info" label={t('thresholds.custom')} />
-    ) : (
-      // A neutral pill that is not pending: a dot, not the clock (StatusChip's T4 default).
-      <StatusChip
-        tone="neutral"
-        label={t('thresholds.default')}
-        icon={<StatusDot tone="neutral" size="sm" />}
-      />
-    );
+    return fields.some((f) => offDefault(saved, f)) ? <StatusChip tone="info" label={t('thresholds.custom')} /> : null;
   };
 
   const restoreFor = (fields: FieldDef[], label: string) =>
@@ -377,40 +368,27 @@ export function RulesForm({
   const stepper = (f: FieldDef, label: string, describedBy?: string) => {
     const shown = Number(toDisplay(valueOf(values, f), f.kind));
     const id = `set-${f.key}`;
-    const field = (
-      <NumberField
-        id={id}
-        // Names the steppers' group, so "הפחתה" / "הוספה" are announced with their field.
-        label={label}
-        value={shown}
-        onValueChange={(n) => set(f.key, String(n))}
-        min={0}
-        max={f.kind === 'percent' ? f.max * 100 : f.max}
-        step={f.step}
-        decimals={DECIMALS[f.kind]}
-        unit={f.kind === 'percent' ? '%' : undefined}
-        disabled={!canEdit}
-        showLimits={f.kind === 'percent'}
-        aria-describedby={describedBy}
-      />
-    );
     return (
       <span key={f.key} className="inline-flex">
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
-        {f.kind === 'currency' ? (
-          // ₪ at the visual left of the digits in both languages (DoD-4), as the money markup does;
-          // a ₪ field shows no limits line, so the LTR box holds only the frame.
-          <span className="inline-flex items-center gap-1.5 [direction:ltr]">
-            <span aria-hidden="true" data-currency="" className="text-body-sm text-muted">
-              ₪
-            </span>
-            {field}
-          </span>
-        ) : (
-          field
-        )}
+        <NumberField
+          id={id}
+          // Names the steppers' group, so "הפחתה" / "הוספה" are announced with their field.
+          label={label}
+          value={shown}
+          onValueChange={(n) => set(f.key, String(n))}
+          min={0}
+          max={f.kind === 'percent' ? f.max * 100 : f.max}
+          step={f.step}
+          decimals={DECIMALS[f.kind]}
+          unit={f.kind === 'percent' ? '%' : undefined}
+          currency={f.kind === 'currency'}
+          disabled={!canEdit}
+          showLimits={f.kind === 'percent'}
+          aria-describedby={describedBy}
+        />
       </span>
     );
   };

@@ -138,6 +138,7 @@ export const he = {
   },
   areas: {
     display: { title: 'תצוגה', subtitle: 'כל שינוי כאן חל מיד ונשמר בדפדפן הזה, בלי כפתור שמירה' },
+    notifications: { title: 'התראות' },
     account: { title: 'חשבון', subtitle: 'פרטי הכניסה שלכם, בכל מכשיר שבו נכנסים לחשבון' },
     security: { title: 'אבטחה', subtitle: 'שכבת הגנה נוספת בכניסה לחשבון' },
     privacy: { title: 'פרטיות ונתונים', subtitle: 'הנתונים האישיים שלכם, לא נתוני המסעדה' },
@@ -256,6 +257,7 @@ export const he = {
       text: 'אותיות גופן גדול',
       rail: 'כיווץ הרחבה תפריט',
       keys: 'מקלדת מקשים קיצורים',
+      notifications: 'הודעות טלפון מייל וואטסאפ',
       language: 'שפה עברית אנגלית',
       password: 'כניסה סיסמא',
       devices: 'ניתוק התנתקות',

@@ -317,7 +317,8 @@ test('thresholds: save writes what settings.update writes, audited; 10 s undo; h
     await page.goto(`${BASE}?s=rules`);
     const row = page.locator('#pricePercent');
     const effect = page.getByTestId('threshold-effect');
-    await expect(row.getByText(sHe.thresholds.default, { exact: true })).toBeVisible();
+    // UI-1 (adjustment 13, approved 02.01.2027): a field at its default says nothing; only a changed one has a tag.
+    await expect(row.getByText(sHe.thresholds.default, { exact: true })).toHaveCount(0);
     await expect(effect).toContainText(sHe.thresholds.effect.titleSaved);
     await expect(effect).toContainText(sHe.thresholds.effect.applies);
 
@@ -527,8 +528,9 @@ test('old one-page anchors land on their section', async ({ page }) => {
  */
 const RULES_BASELINE = {
   ...TYPE_BUDGET.detail,
-  // Measured 21.11.2026 (e2e seed, he, 1440): first 146, page 267, blocks 0. Only the first screen is over.
-  first: 146,
+  // Measured 02.01.2027 (e2e seed, he, 1440): first 143, page 261, blocks 0. Only the first screen is over.
+  // It was 146 (21.11.2026) and had grown to 153; UI-1 took the tag off every field at its default.
+  first: 143,
 };
 
 test('every section stays within the detail copy budget (the rules section within its baseline) and the fold contract', async ({

@@ -36,8 +36,10 @@ const DOT_OF_TONE: Record<NeedTone, NeedDot> = { danger: 'leak', warn: 'warn', n
  *    between rows never changes a row's height.
  *  - Only the ONE filled verb carries the (transparent) border, so forced colours draw that one as a
  *    button and leave every quiet verb as a word.
+ *  - A verb is one line. The amounts' column keeps its width (the digits of every row stand under each
+ *    other), so a verb longer than the column starts before it, in the room beside the words.
  */
-const VERB = 'inline-flex min-h-8 items-center gap-0.5 rounded-control text-body-sm font-medium transition-colors duration-micro ease-standard max-sm:min-h-11';
+const VERB = 'inline-flex min-h-8 items-center gap-0.5 whitespace-nowrap rounded-control text-body-sm font-medium transition-colors duration-micro ease-standard max-sm:min-h-11';
 const VERB_PRIMARY =
   'border border-transparent bg-primary-bold px-3 text-on-bold max-sm:px-4 group-has-[[data-needs-row]>a:not([data-primary-row]):focus-visible]/needs:border-0 group-has-[[data-needs-row]>a:not([data-primary-row]):focus-visible]/needs:bg-transparent group-has-[[data-needs-row]>a:not([data-primary-row]):focus-visible]/needs:px-0 group-has-[[data-needs-row]>a:not([data-primary-row]):focus-visible]/needs:text-primary';
 const VERB_QUIET = 'text-primary';

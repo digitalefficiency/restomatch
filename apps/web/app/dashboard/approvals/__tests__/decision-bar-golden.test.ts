@@ -2,8 +2,11 @@
 // (gap-decision/views.tsx); these snapshots were recorded from DS3-04's own decision-bar.tsx (at b652151b, the base of
 // this package) before the rebuild, and the rebuilt bar must render every case of the matrix exactly as it did: the
 // variants, both layouts, the widths, the key caps, the roles, the notes, the question, the undo and a selection.
+// UI-1 recorded them again: below the desk the two decisions now stand side by side inside the page's margins. Its
+// 346 cases were compared with the recorded ones without their class attributes, and not one differs: the same
+// elements, words, sums, roles and aria, in the same order. The places themselves are in decision-bar-pinned.test.ts.
 // Each case is kept as the SHA-256 of its markup and its length (the full markup of 292 cases would be ~730 KB);
-// to see a difference, render the case and compare it with the same case on b652151b.
+// to see a difference, render the case and compare it with the same case on the commit that recorded it.
 import '@/lib/components/__tests__/reactGlobal';
 import { createHash } from 'node:crypto';
 import { createElement, type ReactElement } from 'react';

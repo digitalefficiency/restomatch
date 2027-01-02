@@ -30,31 +30,43 @@ export type { DecisionBlockText };
 /**
  * Where the buttons sit. 'desk' and 'single' are DS3-04's two class maps (the desk switches at xl; the landing is the
  * narrow view, unprefixed). 'card': inside a gap card (a row of buttons; stacked and 44 px tall on a phone). 'dock': a
- * phone's dock above the bottom bar, and the foot of a whole-screen dialog (stacked, full width, the landing's sizes).
- * No layout positions itself: the dock's or the dialog's container is the host's.
+ * phone's dock above the bottom bar (the landing's form). No layout positions itself: the dock's or the dialog's
+ * container is the host's.
+ *
+ * Pinned to the foot of a window (the desk below 1280 px, the landing, the dock) the decision has one form: its two
+ * buttons side by side, 48 px, sharing the row, so the bar leaves the gap itself in sight. One goes under the other only
+ * when the amount does not let them, and a label takes two lines only when large text does not.
  */
 export type GapLayout = DeskMode | 'card' | 'dock';
 
 export type GapVariant = 'claim' | 'duplicate' | 'review' | 'link' | 'conflict' | 'blocked' | 'readOnly';
 
 const PAIR: Record<GapLayout, string> = {
-  desk: 'flex flex-wrap gap-2.5 max-xl:w-full max-xl:flex-col max-xl:gap-2',
-  single: 'flex w-full flex-col gap-2',
+  desk: 'flex flex-wrap gap-2.5 max-xl:flex-auto max-xl:gap-2',
+  single: 'flex flex-auto flex-wrap gap-2',
   card: 'flex flex-wrap gap-2.5 max-sm:w-full max-sm:flex-col max-sm:gap-2',
-  dock: 'flex w-full flex-col gap-2',
+  dock: 'flex flex-auto flex-wrap gap-2',
 };
 /** The bar's buttons (Button merges with cnMerge: an override of its size class is safe). */
 const BTN: Record<GapLayout, string> = {
-  desk: 'max-xl:min-h-14 max-xl:w-full xl:group-data-[density=compact]/desk:min-h-10',
-  single: 'min-h-14 w-full',
+  desk: 'max-xl:min-h-12 max-xl:max-w-full max-xl:flex-auto max-xl:flex-wrap max-xl:px-2 xl:group-data-[density=compact]/desk:min-h-10',
+  single: 'min-h-12 max-w-full flex-auto flex-wrap px-2',
   card: 'max-sm:min-h-12 max-sm:w-full',
-  dock: 'min-h-14 w-full',
+  dock: 'min-h-12 max-w-full flex-auto flex-wrap px-2',
 };
+/** A page question's one button: beside its sentence, and under it over the whole width on a phone. */
+const PAGE_BTN: Record<GapLayout, string> = {
+  desk: 'max-xl:min-h-12 max-sm:w-full xl:group-data-[density=compact]/desk:min-h-10',
+  single: 'min-h-12 max-sm:w-full',
+  card: 'max-sm:min-h-12 max-sm:w-full',
+  dock: 'min-h-12 max-sm:w-full',
+};
+/** The quiet pass-on: after the pair on the same row, and a row of its own on a phone. */
 const ESC: Record<GapLayout, string> = {
-  desk: 'max-xl:min-h-11 max-xl:w-full',
-  single: 'min-h-11 w-full',
+  desk: 'max-xl:min-h-11 max-sm:w-full',
+  single: 'min-h-11 max-sm:w-full',
   card: 'max-sm:min-h-11 max-sm:w-full',
-  dock: 'min-h-11 w-full',
+  dock: 'min-h-11 max-sm:w-full',
 };
 /** The reasons question's own two class maps (reasons.tsx): a card reads the desk's, a dock the landing's. */
 const REASONS_MODE: Record<GapLayout, DeskMode> = { desk: 'desk', single: 'single', card: 'desk', dock: 'single' };
@@ -128,7 +140,7 @@ function PageQuestionNote({
         <p className="text-body-sm font-medium text-fg">{blocked.title}</p>
         <p className="text-body-sm text-fg-secondary">{blocked.body}</p>
       </div>
-      <LinkButton variant={primary} size="lg" href={blocked.href} data-desk-primary="" className={BTN[layout]}>
+      <LinkButton variant={primary} size="lg" href={blocked.href} data-desk-primary="" className={PAGE_BTN[layout]}>
         {blocked.cta}
       </LinkButton>
     </div>

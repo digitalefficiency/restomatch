@@ -124,7 +124,8 @@ export function NotificationsClient() {
         <p className="mt-3 text-body-sm text-muted">{t('pwa.notify.quiet')}</p>
       </Card>
 
-      <Card elevated>
+      {/* Where the settings search lands: this card takes the focus and the tint, as a SettingAnchor does. */}
+      <Card elevated id="notifications-list" data-setting-row="notifications-list" tabIndex={-1} className="scroll-mt-24 transition-colors duration-medium focus:outline-none data-[hit=true]:bg-info-subtle">
         <h3 className="mb-3 text-heading-sm">{t('pwa.notify.eventsTitle')}</h3>
         <ul className="flex flex-col divide-y divide-line">
           {data.events.map((ev) => (

@@ -159,7 +159,7 @@ async function axeSerious(page: Page): Promise<string[]> {
 test.describe('phone 390×844', () => {
   test.use({ viewport: PHONE, isMobile: true, hasTouch: true });
 
-  test('the first decision is above the fold: stacked full-width buttons, filters folded, ₪ left of its digits', async ({ page }) => {
+  test('the first decision is above the fold: the two buttons side by side, filters folded, ₪ left of its digits', async ({ page }) => {
     const errors = collectPageErrors(page);
     await setLocale(page, 'he');
     // INV-04: the desk lists every open gap, own group first, the longest wait first, so the demo's older gaps would
@@ -179,11 +179,13 @@ test.describe('phone 390×844', () => {
     const r = (await reject.boundingBox())!;
     expect(a.height).toBeGreaterThanOrEqual(48);
     expect(r.height).toBeGreaterThanOrEqual(48);
-    expect(Math.abs(a.width - r.width)).toBeLessThan(2);
     expect(a.y + a.height).toBeLessThanOrEqual(PHONE.height);
-    // The phone bar stacks full-width buttons, the claim first (DS3-04), so its label never wraps.
-    expect(a.y + a.height).toBeLessThanOrEqual(r.y + 0.5);
-    expect(a.width).toBeGreaterThan(PHONE.width * 0.8);
+    // UI-1 (approved 02.01.2027): the two share one row between the page's margins, the claim first. They were stacked.
+    expect(Math.abs(a.y - r.y)).toBeLessThanOrEqual(1);
+    expect(a.x).toBeGreaterThanOrEqual(r.x + r.width);
+    expect(r.x).toBeGreaterThanOrEqual(15.5);
+    expect(a.x + a.width).toBeLessThanOrEqual(PHONE.width - 15.5);
+    expect(a.width + r.width).toBeGreaterThan(PHONE.width * 0.8);
     // Filters fold into one chip; the toolbar is not on screen until opened.
     await expect(page.getByTestId('approvals-filters-toggle')).toBeVisible();
     await expect(page.locator('#approvals-filters')).toBeHidden();
