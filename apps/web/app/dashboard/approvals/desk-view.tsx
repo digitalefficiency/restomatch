@@ -42,13 +42,17 @@ function primaryOf(root: HTMLElement): HTMLElement | null {
   return first ?? null;
 }
 
-/** UI-13 · under 1024 px the bar is fixed over the page: does it stand on the gap's name or its item? */
-function nameUnderBar(root: HTMLElement): boolean {
+/** The undo message in the bar, with its space: it comes when the server has answered. */
+const UNDO_IN_BAR = 72;
+
+/** UI-13 · under 1024 px the bar is fixed over the page: with the undo message, would it stand on the gap's name or item? */
+function barOnName(root: HTMLElement): boolean {
   const bar = root.querySelector('[data-pane="decision"]');
   const name = root.querySelector('[data-desk-heading]');
   if (!bar || !name || getComputedStyle(bar).position !== 'fixed') return false;
   const item = name.nextElementSibling?.matches('p') ? name.nextElementSibling : name;
-  return item.getBoundingClientRect().bottom > bar.getBoundingClientRect().top;
+  const coming = bar.querySelector('[data-testid="approvals-undo"]') ? 0 : UNDO_IN_BAR;
+  return item.getBoundingClientRect().bottom > bar.getBoundingClientRect().top - coming;
 }
 
 interface ResolveCtx {
@@ -152,17 +156,18 @@ export function DeskView({
     const root = rootRef.current;
     if (root) {
       const target = resolve(focus, { root, wide, mode, currentId, active: document.activeElement });
-      if (target && target !== document.activeElement) {
-        // On narrow the evidence top comes back into view after a decision (instant, §5.3); the desk's panes
-        // scroll the focused row in by themselves. UI-13: also when the bar, taller by the undo message, stands on the
-        // next gap's name (a short phone).
-        const narrow = !wide || mode === 'single';
-        target.focus({ preventScroll: narrow });
-        if (narrow) {
-          const top = root.querySelector('[data-desk-evidence]');
-          const hidden = top != null && (top.getBoundingClientRect().top < 0 || (focus.to === 'row' && nameUnderBar(root)));
-          if (top instanceof HTMLElement && hidden) top.scrollIntoView({ block: 'start' });
-        }
+      // On narrow the evidence top comes back into view after a decision (instant, §5.3); the desk's panes
+      // scroll the focused row in by themselves.
+      const narrow = !wide || mode === 'single';
+      const moved = target != null && target !== document.activeElement;
+      if (moved) target.focus({ preventScroll: narrow });
+      // UI-13: a gap brought up shows its name and its item, also when focus had nowhere to go (the next gap's button
+      // is the one just pressed), and above the bar as tall as it is with the undo message (a short phone).
+      const bringsGap = (focus.to === 'row' && !focus.onlyIfLost) || focus.to === 'primary';
+      if (target && narrow && (moved || bringsGap)) {
+        const top = root.querySelector('[data-desk-evidence]');
+        const hidden = top != null && (top.getBoundingClientRect().top < 0 || (bringsGap && barOnName(root)));
+        if (top instanceof HTMLElement && hidden) top.scrollIntoView({ block: 'start' });
       }
     }
     consumeFocus();

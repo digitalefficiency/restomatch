@@ -75,7 +75,7 @@ describe('CutName', () => {
 
   it('takes a direction of its own only when the name reads the other way, and keeps the page’s edge', () => {
     expect(draw('עגבניות שרי', 2)).not.toMatch(/ dir=/);
-    expect(draw('Heineken 0.0 Alcohol Free', 2)).toMatch(/^<span dir="ltr" class="[^"]*text-right/);
-    expect(draw('גבינה צהובה', 2, 'en')).toMatch(/^<span dir="rtl" class="[^"]*text-left/);
+    expect(draw('Heineken 0.0 Alcohol Free', 2)).toMatch(/^<span data-cut-name="" dir="ltr" class="[^"]*text-right/);
+    expect(draw('גבינה צהובה', 2, 'en')).toMatch(/^<span data-cut-name="" dir="rtl" class="[^"]*text-left/);
   });
 });
