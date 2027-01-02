@@ -410,12 +410,17 @@ export async function drainOutbox(store: OutboxStore, opts: DrainOptions): Promi
           }
         } catch (err) {
           const kind: FailureKind = err instanceof OutboxHeldError ? 'permanent' : (def.classify ?? classifyFailure)(err);
-          const current = (await store.get(item.key)) ?? item;
+          const left = await store.get(item.key);
+          const current = left ?? item;
           // Superseded while in flight: the newer write goes first next run, and keeps its group's order.
           if (current.revision !== item.revision) return;
+          // Taken out while in flight (a photo that was taken again, a delete by its owner): it does not come back.
+          const putBack = async (next: OutboxItem) => {
+            if (left) await store.put(next);
+          };
           if (kind === 'network' || kind === 'auth') {
             // Nothing is wrong with the item: no attempt is spent.
-            await store.put({ ...current, lastError: errorText(err) });
+            await putBack({ ...current, lastError: errorText(err) });
             out.failed.push(item.key);
             // A branch switch in another tab is not an expired session: only a missing session asks for a sign-in.
             if (kind === 'auth') out.authExpired ||= !(err instanceof ScopeChangedError);
@@ -424,11 +429,11 @@ export async function drainOutbox(store: OutboxStore, opts: DrainOptions): Promi
             return;
           }
           if (kind === 'permanent') {
-            await store.put({ ...current, status: 'parked', lastError: errorText(err) });
+            await putBack({ ...current, status: 'parked', lastError: errorText(err) });
             out.parked.push(item.key);
           } else {
             const attempts = current.attempts + 1;
-            await store.put({ ...current, attempts, nextAttemptAt: now() + backoffMs(attempts), lastError: errorText(err) });
+            await putBack({ ...current, attempts, nextAttemptAt: now() + backoffMs(attempts), lastError: errorText(err) });
             out.failed.push(item.key);
           }
           return; // this group waits behind the failed item

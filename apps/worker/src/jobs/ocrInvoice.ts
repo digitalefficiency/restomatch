@@ -371,6 +371,16 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
     return { invoiceId: job.data.invoiceId, skipped: 'not_pending' as const };
   }
 
+  // UI-12: a receipt's photo was taken again before this job ran, or between its two attempts. The new photo
+  // has a job of its own; this one ends here: no second paid read, no failure, no notice. Only a receipt's job
+  // is compared, where payload and row carry the same address (registerInvoice, ocrSweep): a multi-page
+  // document has a signed address in the payload and a storage path on the row.
+  if (job.data.grId && scanObjectOf(job.data.imageUrl) !== scanObjectOf(invoice.rawImageUrl)) {
+    outcome = 'skipped=photo_replaced';
+    logLine();
+    return { invoiceId: job.data.invoiceId, skipped: 'photo_replaced' as const };
+  }
+
   // Everything from here runs inside the classified try (review #5): a failure
   // before the read (the demo-tenant lookup, the stub build, a missing key) used
   // to dead-letter the job and leave the invoice 'ocr_pending' forever.
@@ -384,13 +394,13 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
     let imageUrl = invoice.rawImageUrl ?? '';
     if (mode === 'claude') imageUrl = (await rowScanUrl(job.data.restaurantId, imageUrl)) ?? '';
     if (mode === 'disabled') {
-      await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'ocr_disabled');
+      await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'ocr_disabled', invoice.rawImageUrl);
       outcome = 'skipped=ocr_disabled';
       return { invoiceId: job.data.invoiceId, skipped: 'ocr_disabled' as const };
     }
     if (mode === 'claude' && !isAllowedScanUrl(imageUrl)) {
       // Re-checked here: the row is the trust boundary, not the producer.
-      await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'scan_url_refused');
+      await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'scan_url_refused', invoice.rawImageUrl);
       outcome = 'skipped=scan_url_refused';
       return { invoiceId: job.data.invoiceId, skipped: 'scan_url_refused' as const };
     }
@@ -400,7 +410,7 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
         : null;
       if (!stub) {
         // A receipt with no PO lines: nothing to build, and nothing is made up.
-        await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'ocr_disabled');
+        await markOcrFailed(db, job.data.restaurantId, job.data.invoiceId, null, 'ocr_disabled', invoice.rawImageUrl);
         outcome = 'skipped=no_po_lines';
         return { invoiceId: job.data.invoiceId, skipped: 'ocr_disabled' as const };
       }
@@ -739,7 +749,8 @@ export async function processOcrInvoice(job: WorkerJob<OcrInvoiceJob>) {
     const final = attempt !== null;
     if (final) {
       // G-06: mark failed (same guard and payload), then tell the uploader and the managers.
-      await failAndHandOff(db, job.data.restaurantId, job.data.invoiceId, err, attempt, kind.reason).catch((e) =>
+      // Of this photo only: one that was taken again meanwhile (UI-12) is not failed by it, and nobody is told.
+      await failAndHandOff(db, job.data.restaurantId, job.data.invoiceId, err, attempt, kind.reason, invoice.rawImageUrl).catch((e) =>
         console.error(`[ocr-invoice] could not mark invoice=${job.data.invoiceId} failed`, e),
       );
       // G-09 release — a terminal failure settles the page's cluster too: the
@@ -985,6 +996,17 @@ function isInvoiceNumberTaken(err: unknown): boolean {
   return false;
 }
 
+/** The stored scan an address points at: re-signing changes only the query string. */
+function scanObjectOf(url: string | null | undefined): string | null {
+  return url?.split('?')[0] || null;
+}
+
+/** "The row still has this photo"; nothing when the caller does not say which one it read. */
+function onlyImageSql(image: string | null | undefined) {
+  if (image === undefined) return [];
+  return [image === null ? sql`${invoices.rawImageUrl} is null` : eq(invoices.rawImageUrl, image)];
+}
+
 /**
  * Write the OCR header onto the invoice. invoices_dedupe_idx is UNIQUE on
  * (supplier_id, invoice_number), so a scan whose number is already on file for
@@ -1010,9 +1032,7 @@ export async function writeOcrHeader(
     ...(opts.onlyPending ? [eq(invoices.status, 'ocr_pending')] : []),
     // G-09 (round 7): compare-and-set on the object this read fetched — a read
     // of page 1's old image never lands on the row once it was recomposed.
-    ...(opts.onlyImage !== undefined
-      ? [opts.onlyImage === null ? sql`${invoices.rawImageUrl} is null` : eq(invoices.rawImageUrl, opts.onlyImage)]
-      : []),
+    ...onlyImageSql(opts.onlyImage),
   );
   // Blank → NULL: the prompt allows '' for an unreadable number, and '' is a
   // value to the unique index (a second blank collides); NULLs never do.
@@ -1149,12 +1169,14 @@ export function classifyOcrError(err: unknown): { retryable: boolean; reason?: O
   return { retryable: false, reason: 'extraction_failed' };
 }
 
+/** `onlyImage`: only while the invoice still has the photo this read fetched (as in writeOcrHeader). Left out: whatever photo it has. */
 export async function markOcrFailed(
   db: Database,
   restaurantId: string,
   invoiceId: string,
   err: unknown,
   forced?: OcrFailureReason,
+  onlyImage?: string | null,
 ): Promise<{ updated: boolean; reason: OcrFailureReason }> {
   const reason: OcrFailureReason =
     forced ?? (err instanceof Error && err.name === 'QuotaExceededError' ? 'quota_exceeded' : 'extraction_failed');
@@ -1180,6 +1202,7 @@ export async function markOcrFailed(
         eq(invoices.id, invoiceId),
         eq(invoices.restaurantId, restaurantId),
         eq(invoices.status, 'ocr_pending'),
+        ...onlyImageSql(onlyImage),
       ),
     )
     .returning({ id: invoices.id });
@@ -1215,10 +1238,11 @@ export async function failAndHandOff(
   err: unknown,
   attempt?: number,
   forced?: OcrFailureReason,
+  onlyImage?: string | null,
 ): Promise<{ updated: boolean; reason: OcrFailureReason }> {
   return db.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Database;
-    const res = await markOcrFailed(tx, restaurantId, invoiceId, err, forced);
+    const res = await markOcrFailed(tx, restaurantId, invoiceId, err, forced, onlyImage);
     if (!res.updated) return res;
     try {
       await tx.transaction(async (sp) =>

@@ -53,8 +53,16 @@ export function useQueuedPhotoUpload(): (item: QueuedPhoto) => Promise<{ invoice
         grId: receipt.receiptId,
         imageUrl,
         supplierId: item.supplierId,
+        ...(item.replacePhoto ? { replacePhoto: true } : {}),
       });
-      announceSynced({ clientUploadId: item.clientUploadId, poId: item.poId, grId: receipt.receiptId, invoiceId: reg.invoiceId });
+      announceSynced({
+        clientUploadId: item.clientUploadId,
+        poId: item.poId,
+        grId: receipt.receiptId,
+        invoiceId: reg.invoiceId,
+        ...(item.replacePhoto && 'resumed' in reg && reg.resumed ? { refused: true } : {}),
+        ...(receipt.alreadyExisted ? {} : { started: true }),
+      });
       return reg;
     },
     [utils],

@@ -12,6 +12,7 @@ export const receivingDelivery: Shape<typeof he> = {
       uploaded: 'อัปโหลดใบแจ้งหนี้แล้ว',
       uploading: 'กำลังอัปโหลดใบแจ้งหนี้ · {seconds} วินาที',
       noInvoice: 'ตอนนี้ไม่มีใบแจ้งหนี้ — รับของตามใบสั่งซื้อ',
+      keepPhoto: 'ใช้รูปเดิม', // review
       checking: 'กำลังตรวจคุณภาพรูป…',
       dark: 'รูปมืดเกินไป — เข้าใกล้แสงแล้วถ่ายใหม่',
       blurry: 'รูปเบลอ — ถือโทรศัพท์ให้นิ่งแล้วถ่ายใหม่',
@@ -165,7 +166,7 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'ถ่ายรูปแล้ว',
         docReading: 'ถ่ายรูปแล้ว กำลังอ่านอยู่เบื้องหลัง',
         docLater: 'ถ่ายรูปแล้ว จะอ่านเมื่อเชื่อมต่อได้อีกครั้ง',
-        docUnread: 'ถ่ายรูปแล้ว อ่านไม่สำเร็จ', // review
+        docUnread: 'ถ่ายรูปแล้ว ไม่ได้อ่าน', // review
         retakeRefused: 'ใช้รูปเดิมต่อ เพราะกำลังดำเนินการอยู่', // review
         sending: 'การส่ง',
         sendingAuto: 'อัตโนมัติ เมื่อเชื่อมต่อได้อีกครั้ง',

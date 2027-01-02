@@ -27,6 +27,18 @@ export interface PollOptions<T extends PolledInvoice> {
 
 export const DEFAULT_POLL_MS = 120_000;
 
+/** A wait that a press ends: `start()` begins it (before the button is drawn, so that no press is lost), `press()` ends it. */
+export function pressOnce(): { start: () => Promise<void>; press: () => void } {
+  let end = () => {};
+  return {
+    start: () =>
+      new Promise<void>((resolve) => {
+        end = resolve;
+      }),
+    press: () => end(),
+  };
+}
+
 /** 1 s for the first 10 s, then 2 s, then 4 s after a minute. */
 export function pollDelay(elapsedMs: number): number {
   if (elapsedMs < 10_000) return 1_000;

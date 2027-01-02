@@ -1559,6 +1559,11 @@ export const receivingRouter = router({
         supplierId: z.string().uuid(),
         /** A deliberate SECOND invoice on this receipt (owner / manager only). */
         additionalInvoice: z.boolean().optional(),
+        /**
+         * "צלמו שוב" on purpose: this photo in place of the one that is still being read, or whose
+         * reading failed. Only whoever received the delivery; for anyone else it changes nothing.
+         */
+        replacePhoto: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1580,7 +1585,7 @@ export const receivingRouter = router({
       // The scan is stamped with this receipt and claimed only by it: an invoice
       // of another supplier would never pair with it and be orphaned (no run).
       const [grPo] = await ctx.db
-        .select({ supplierId: purchaseOrders.supplierId, grStatus: goodsReceipts.status })
+        .select({ supplierId: purchaseOrders.supplierId, grStatus: goodsReceipts.status, receivedBy: goodsReceipts.receivedBy })
         .from(goodsReceipts)
         .innerJoin(purchaseOrders, eq(purchaseOrders.id, goodsReceipts.poId))
         .where(and(eq(goodsReceipts.id, input.grId), eq(goodsReceipts.restaurantId, ctx.session.restaurantId)))
@@ -1660,7 +1665,9 @@ export const receivingRouter = router({
           // manager call. Otherwise it resumes.
           const managerTier = ctx.session.role === 'owner' || ctx.session.role === 'manager';
           const receiverMayRetake = grPo?.grStatus === 'pending';
-          if (own && !managerTier && !receiverMayRetake) {
+          // UI-12: whoever received the delivery may replace, on purpose, a photo nothing was read from yet.
+          const replaces = input.replacePhoto === true && grPo?.receivedBy === ctx.session.userId;
+          if (own && !managerTier && !receiverMayRetake && !replaces) {
             return { invoiceId: own.id, created: false as const, resumed: true as const };
           }
           if (own) {
@@ -1669,6 +1676,23 @@ export const receivingRouter = router({
             // what the OCR built: no hand lines, no typed header, no decision,
             // claim or credit note, never approved / paid; still being read →
             // resume too. The predicate sits in the UPDATE itself (row locked).
+            const noRun = sql`not exists (select 1 from ${matchRuns} r where r.invoice_id = ${invoices.id})`;
+            const alreadyRead =
+              managerTier || receiverMayRetake
+                ? and(inArray(invoices.status, ['parsed', 'matched', 'disputed']), managerTier ? undefined : noRun)
+                : undefined;
+            // UI-12: the first photo still waits for its read, or its read failed. The job that reads it
+            // writes only while the invoice waits AND still has that photo (ocrInvoice.ts), so its late
+            // answer never lands on this one.
+            const notYetRead = replaces
+              ? and(
+                  or(
+                    eq(invoices.status, 'ocr_pending'),
+                    and(eq(invoices.status, 'parsed'), sql`${invoices.ocrPayload} -> 'raw' ->> 'ocrFailed' = 'true'`),
+                  ),
+                  noRun,
+                )
+              : undefined;
             const [retaken] = await tx
               .update(invoices)
               .set({
@@ -1685,12 +1709,11 @@ export const receivingRouter = router({
                   // Only what OCR built (or nothing): never a person's work — no
                   // hand lines / typed header (markers, audit), no decision on a
                   // finding, no claim, no credit note, never approved / paid.
-                  inArray(invoices.status, ['parsed', 'matched', 'disputed']),
+                  or(alreadyRead, notYetRead),
                   sql`coalesce(${invoices.ocrPayload} -> 'raw' ->> 'manualLines', 'false') <> 'true'`,
                   sql`coalesce(${invoices.ocrPayload} -> 'raw' ->> 'headerEntered', 'false') <> 'true'`,
                   // A: a line a person corrected (pencil) is never read away.
                   sql`coalesce(${invoices.ocrPayload} -> 'raw' ->> 'linesCorrected', 'false') <> 'true'`,
-                  managerTier ? undefined : sql`not exists (select 1 from ${matchRuns} r where r.invoice_id = ${invoices.id})`,
                   sql`not exists (select 1 from ${auditLog} where ${auditLog.restaurantId} = ${restaurantId} and ${auditLog.entityId} = ${invoices.id} and ${auditLog.action} = 'receiving.invoice_header_updated')`,
                   sql`not exists (select 1 from ${discrepancies} d join ${matchRuns} r on r.id = d.match_run_id where r.invoice_id = ${invoices.id} and d.resolution_status <> 'open' and not (d.resolution_status = 'accepted' and d.resolved_at is null))`,
                   sql`not exists (select 1 from ${recoveryClaims} c where c.invoice_id = ${invoices.id} and c.restaurant_id = ${restaurantId})`,

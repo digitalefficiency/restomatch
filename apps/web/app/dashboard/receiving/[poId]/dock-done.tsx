@@ -41,6 +41,7 @@ export function DockDone({
   countFirst = false,
   paper = countFirst ? 'reading' : 'read',
   onRetake,
+  retakeAsked = false,
   retakeRefused = false,
   otherFindings = false,
   waitsFor,
@@ -72,6 +73,8 @@ export function DockDone({
   paper?: PaperState;
   /** Take the photo again. Given only while that works: this person received the delivery, and nothing stands on the photo yet. */
   onRetake?: () => void;
+  /** It was pressed: who comes back from the photo comes back to this line, not to the top. */
+  retakeAsked?: boolean;
   /** The second photo was not accepted: the first one stays. */
   retakeRefused?: boolean;
   /**
@@ -138,7 +141,7 @@ export function DockDone({
         ) : null}
         {/* A close found waiting on this phone at reopen: what it carries is not on screen, so no claim. */}
         {result ? (
-          <Row term={td('delivery.dock.done.doc')} testId="confirmed-doc">
+          <Row term={td('delivery.dock.done.doc')} testId="confirmed-doc" left={retakeAsked}>
             {/* With a photo the row keeps the height of a link, so that one that goes moves nothing. */}
             <span className={`flex flex-wrap items-center justify-between gap-2 ${doc === 'none' ? '' : 'min-h-11'}`}>
               <span>
@@ -255,9 +258,14 @@ export function DockDone({
   );
 }
 
-function Row({ term, children, testId }: { term: string; children: React.ReactNode; testId?: string }) {
+/** `left`: the line from which the person went away and to which the focus comes back. */
+function Row({ term, children, testId, left = false }: { term: string; children: React.ReactNode; testId?: string; left?: boolean }) {
   return (
-    <div className="flex flex-col gap-0.5 px-4 py-3 sm:flex-row sm:gap-4" data-testid={testId}>
+    <div
+      className="flex flex-col gap-0.5 px-4 py-3 outline-none sm:flex-row sm:gap-4"
+      data-testid={testId}
+      {...(left ? { tabIndex: -1, 'data-step-left': '' } : {})}
+    >
       <dt className="shrink-0 text-body-sm font-semibold text-muted sm:w-32 sm:pt-0.5">{term}</dt>
       <dd className="min-w-0 flex-1 text-ink">{children}</dd>
     </div>

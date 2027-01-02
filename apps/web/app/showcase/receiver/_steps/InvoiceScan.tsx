@@ -16,6 +16,7 @@ import {
 } from '@/lib/supabase/client';
 import { prepareScanFile, ScanPrepError } from './scanPrep';
 import { checkScanQuality, type ScanQualityIssue } from './scanQuality';
+import { useScanInput, type ScanInput } from './scanInput';
 import type { CapturedImage } from '../_state';
 import { ActionBar, PRIMARY_56, SECONDARY_48 } from './ActionBar';
 import { StepHeader } from './SupplierSelect';
@@ -23,7 +24,8 @@ import { StepHeader } from './SupplierSelect';
 interface Props {
   supplierName: string;
   image: CapturedImage | null;
-  onCapture: (image: CapturedImage) => void;
+  /** The photo is taken. The live flow answers with a promise: when it ends and the step still stands, it can be pressed again. */
+  onCapture: (image: CapturedImage) => void | Promise<void>;
   /** Showcase: back to the supplier step. The dashboard leaves it out (one exit, at the top). */
   onBack?: () => void;
   /**
@@ -45,6 +47,16 @@ interface Props {
   noInvoiceLabel?: string;
   /** Eyebrow over the title; the showcase shows its step number. */
   eyebrow?: string;
+  /**
+   * Live flow: the input lives with the flow, because the press that leads here opens the camera in the
+   * same tap; `picked` is what was chosen on it (`n` counts the choices). Without it the step has its own.
+   */
+  input?: ScanInput;
+  picked?: { file: File; n: number } | null;
+  /** Live flow: a clear photo that was uploaded goes on by itself. One that stops (dark, blurred, kept on the phone) asks. */
+  goesOn?: boolean;
+  /** Live flow: what is happening now that the photo is in. Nothing can be pressed meanwhile. */
+  busy?: string | null;
 }
 
 /** One id per file selection — a retried/double-submitted upload reuses it (M8). */
@@ -69,21 +81,57 @@ type UploadState =
  * PDF. A photo gets a sub-second blur/darkness check with a named reason before
  * it is uploaded. No decorative motion (a11y-07, mobile-field-23).
  */
-export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile, backLabel, onNoInvoice, noInvoiceLabel, eyebrow }: Props) {
+export function InvoiceScan({
+  supplierName,
+  image,
+  onCapture,
+  onBack,
+  uploadFile,
+  backLabel,
+  onNoInvoice,
+  noInvoiceLabel,
+  eyebrow,
+  input,
+  picked = null,
+  goesOn = false,
+  busy = null,
+}: Props) {
   const t = useT(receiving);
   const td = useT(receivingDelivery);
   const locale = useLocale();
   const dir = useDir();
   const capturedRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  /** As of now: an upload ends long after the press that started it. */
+  const onCaptureRef = useRef(onCapture);
+  onCaptureRef.current = onCapture;
+  /** Only the last choice counts: an upload that was replaced, or whose step was left, ends without a word. */
+  const turnRef = useRef(0);
+  const hereRef = useRef(true);
+  useEffect(() => {
+    hereRef.current = true;
+    return () => {
+      hereRef.current = false;
+    };
+  }, []);
+  const own = useScanInput((file) => void handleFile(file));
+  const source = input ?? own;
   /** What the frame shows: the picked file (drawn, never put into a URL attribute), the demo page, or nothing. */
   const [preview, setPreview] = useState<{ kind: 'file'; file: File } | { kind: 'demo' } | { kind: 'kept' } | null>(
-    image ? { kind: 'kept' } : null,
+    picked ? { kind: 'file', file: picked.file } : image ? { kind: 'kept' } : null,
   );
   const [upload, setUpload] = useState<UploadState>(
-    image?.invoiceId ? { phase: 'uploaded', result: image } : { phase: 'idle' },
+    picked ? { phase: 'checking' } : image?.invoiceId ? { phase: 'uploaded', result: image } : { phase: 'idle' },
   );
   const [now, setNow] = useState(() => Date.now());
+
+  // What was chosen on the flow's own input.
+  const handledRef = useRef(0);
+  useEffect(() => {
+    if (!picked || handledRef.current === picked.n) return;
+    handledRef.current = picked.n;
+    void handleFile(picked.file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
 
   // Honest progress: elapsed seconds while the upload runs (no fake percentage).
   useEffect(() => {
@@ -93,11 +141,15 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
   }, [upload.phase]);
 
   async function handleFile(file: File, skipQuality = false) {
+    const turn = ++turnRef.current;
+    const stands = () => hereRef.current && turnRef.current === turn;
+    capturedRef.current = false;
     const localUrl = URL.createObjectURL(file);
     setPreview({ kind: 'file', file });
     if (!skipQuality && file.type.startsWith('image/')) {
       setUpload({ phase: 'checking' });
       const issue = await checkScanQuality(file);
+      if (!stands()) return;
       if (issue) {
         setUpload({ phase: 'quality', issue, file });
         return;
@@ -114,18 +166,20 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
       const uploaded = uploadFile
         ? await uploadFile(prepared, newUploadId())
         : await uploadInvoiceScan(prepared, { filename: prepared.name });
-      setUpload({
-        phase: 'uploaded',
-        result: {
-          url: localUrl,
-          filename: file.name,
-          invoiceId: uploaded.invoiceId,
-          scanRouteUrl: uploaded.scanRouteUrl,
-          publicUrl: uploaded.publicUrl,
-          mimeType: uploaded.mimeType,
-        },
-      });
+      if (!stands()) return;
+      const result: CapturedImage = {
+        url: localUrl,
+        filename: file.name,
+        invoiceId: uploaded.invoiceId,
+        scanRouteUrl: uploaded.scanRouteUrl,
+        publicUrl: uploaded.publicUrl,
+        mimeType: uploaded.mimeType,
+      };
+      setUpload({ phase: 'uploaded', result });
+      // A photo without an address is kept on this phone: it stops and says so.
+      if (goesOn && result.publicUrl) goOn(result);
     } catch (err) {
+      if (!stands()) return;
       if (err instanceof SupabaseNotConfiguredError) {
         // Showcase mode without Supabase env: keep going with local preview
         setUpload({ phase: 'uploaded', result: { url: localUrl, filename: file.name } });
@@ -154,25 +208,9 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
     return t('steps.scan.uploadFailed', { message: receivingErrorText(err, t, locale) });
   }
 
-  /**
-   * One file input, two intents: its resting state is the rear camera
-   * (`accept="image/*" capture="environment"`); "upload a file / PDF" lifts the
-   * capture hint and widens `accept` for that one pick.
-   */
   function pick(kind: 'camera' | 'file') {
-    const input = inputRef.current;
-    if (!input) return;
     capturedRef.current = false;
-    if (kind === 'file') {
-      input.removeAttribute('capture');
-      input.accept = 'image/*,application/pdf';
-    } else restoreCamera(input);
-    input.click();
-  }
-
-  function restoreCamera(input: HTMLInputElement) {
-    input.setAttribute('capture', 'environment');
-    input.accept = 'image/*';
+    source.pick(kind);
   }
 
   const openCamera = () => pick('camera');
@@ -189,24 +227,30 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
 
   function confirmCapture() {
     if (upload.phase !== 'uploaded') return;
+    goOn(upload.result);
+  }
+
+  function goOn(result: CapturedImage) {
     // M8: a double-tap must not register the same invoice twice.
     if (capturedRef.current) return;
     capturedRef.current = true;
-    onCapture(upload.result);
+    void onCaptureRef.current(result)?.finally(() => {
+      capturedRef.current = false;
+    });
   }
 
   function reset() {
     capturedRef.current = false;
+    turnRef.current += 1;
     setPreview(null);
     setUpload({ phase: 'idle' });
   }
 
-  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // picking the same photo again still fires
-    restoreCamera(e.target);
-    if (file) void handleFile(file);
-  };
+  /** Live flow: "צלמו שוב" opens the camera at once; whoever closes it has every way of this step before them. */
+  function takeAgain() {
+    reset();
+    if (goesOn) openCamera();
+  }
 
   const hasPhoto = preview !== null && upload.phase !== 'idle';
   const elapsed = upload.phase === 'uploading' ? Math.max(0, Math.round((now - upload.startedAt) / 1000)) : 0;
@@ -243,15 +287,7 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
       </div>
 
       {/* Rear camera first; a file / PDF is a separate, explicit choice (RCV-03) on the same input. */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        data-testid="scan-input"
-        onChange={onPick}
-      />
+      {input ? null : own.element}
 
       {!hasPhoto || upload.phase === 'error' ? (
         <div className="mx-auto flex max-w-md flex-col items-center">
@@ -291,19 +327,19 @@ export function InvoiceScan({ supplierName, image, onCapture, onBack, uploadFile
           </>
         ) : hasPhoto && upload.phase !== 'error' ? (
           <>
-            <button type="button" onClick={reset} className={SECONDARY_48}>
+            <button type="button" onClick={takeAgain} disabled={busy !== null} className={SECONDARY_48}>
               <RefreshCw className="h-5 w-5" aria-hidden="true" />
               {t('steps.scan.retake')}
             </button>
             <button
               type="button"
               onClick={confirmCapture}
-              disabled={upload.phase !== 'uploaded'}
+              disabled={upload.phase !== 'uploaded' || busy !== null}
               className={PRIMARY_56}
               data-testid="scan-process"
             >
-              {upload.phase === 'uploaded' ? t('steps.scan.process') : t('steps.scan.uploading')}
-              {upload.phase === 'uploaded' ? <ArrowLeft className="h-5 w-5 ltr:-scale-x-100" aria-hidden="true" /> : null}
+              {busy ?? (upload.phase === 'uploaded' ? t('steps.scan.process') : t('steps.scan.uploading'))}
+              {upload.phase === 'uploaded' && busy === null ? <ArrowLeft className="h-5 w-5 ltr:-scale-x-100" aria-hidden="true" /> : null}
             </button>
           </>
         ) : (

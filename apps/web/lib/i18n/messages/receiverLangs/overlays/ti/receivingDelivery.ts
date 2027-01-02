@@ -12,6 +12,7 @@ export const receivingDelivery: Shape<typeof he> = {
       uploaded: 'ፋክቱራ ተሰዲዱ',
       uploading: 'ፋክቱራ ይስደድ ኣሎ · {seconds} ካልኢት',
       noInvoice: 'ሕጂ ፋክቱራ የለን — ብትእዛዝ ተቐበሉ',
+      keepPhoto: 'ነቲ ቀዳማይ ስእሊ ዓቅቡ', // review
       checking: 'ጽሬት ስእሊ ንምርምር ኣለና…',
       dark: 'ስእሊ ኣዝዩ ጸልማት እዩ — ናብ ብርሃን ቐረቡ እሞ ደጊምኩም ስኣሉ',
       blurry: 'ስእሊ ደብዚዙ እዩ — ተሌፎን ብጽኑዕ ሓዙ እሞ ደጊምኩም ስኣሉ',
@@ -165,7 +166,7 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'ተሳኢሉ',
         docReading: 'ተሳኢሉ፣ ባዕሉ ይንበብ ኣሎ',
         docLater: 'ተሳኢሉ፣ ርክብ ምስ ተመልሰ ይንበብ',
-        docUnread: 'ተሳኢሉ፣ ምንባቡ ኣይተዓወተን', // review
+        docUnread: 'ተሳኢሉ፣ ኣይተነበን', // review
         retakeRefused: 'እቲ ቀዳማይ ስእሊ ይጸንሕ፣ ድሮ ኣብ ስራሕ ኣሎ', // review
         sending: 'ምልኣኽ',
         sendingAuto: 'ብኣውቶማቲክ፣ ርክብ ምስ ተመልሰ',

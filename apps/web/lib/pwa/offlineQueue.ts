@@ -34,6 +34,8 @@ export interface QueuedPhoto {
   supplierName: string;
   mimeType: string;
   blob: Blob;
+  /** Taken on purpose in place of an earlier photo of this delivery, which may have been registered meanwhile. */
+  replacePhoto?: boolean;
   createdAt: number;
   attempts: number;
   lastError: string | null;
@@ -262,6 +264,10 @@ export interface SyncedPhotoDetail {
   poId: string;
   grId: string;
   invoiceId: string;
+  /** It was to replace an earlier photo, and the earlier one stays (it was worked on meanwhile). */
+  refused?: boolean;
+  /** The receipt began with this photo: whoever is signed in received the delivery. */
+  started?: boolean;
 }
 
 export function announceSynced(detail: SyncedPhotoDetail): void {
@@ -333,5 +339,11 @@ export async function enqueuePhoto(
 ): Promise<void> {
   await store.put({ ...item, createdAt: Date.now(), attempts: 0, lastError: null });
   void requestPersistentStorage();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(QUEUE_EVENT));
+}
+
+/** A photo that was taken again before it was sent: only the new one goes up. */
+export async function dropQueuedPhoto(clientUploadId: string, store: QueueStore = idbQueueStore): Promise<void> {
+  await store.remove(clientUploadId);
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(QUEUE_EVENT));
 }

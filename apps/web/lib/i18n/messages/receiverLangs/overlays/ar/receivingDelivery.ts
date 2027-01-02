@@ -12,6 +12,7 @@ export const receivingDelivery: Shape<typeof he> = {
       uploaded: 'تم رفع الفاتورة',
       uploading: 'جارٍ رفع الفاتورة · {seconds} ثانية',
       noInvoice: 'لا توجد فاتورة الآن — استلم حسب الطلبية',
+      keepPhoto: 'أبقوا الصورة السابقة', // review
       checking: 'نفحص جودة الصورة…',
       dark: 'الصورة مظلمة جدًا — اقترب من الضوء وصوّر مرة أخرى',
       blurry: 'الصورة غير واضحة — أمسك الهاتف بثبات وصوّر مرة أخرى',
@@ -165,7 +166,7 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'تم تصويره',
         docReading: 'تم تصويره، وتجري قراءته في الخلفية',
         docLater: 'تم تصويره، وستتم قراءته عند عودة الاتصال',
-        docUnread: 'تم تصويره، ولم تنجح قراءته', // review
+        docUnread: 'تم تصويره، ولم تتم قراءته', // review
         retakeRefused: 'تبقى الصورة السابقة، فهي قيد المعالجة', // review
         sending: 'الإرسال',
         sendingAuto: 'تلقائيًا، عند عودة الاتصال',

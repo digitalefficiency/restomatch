@@ -12,6 +12,7 @@ export const receivingDelivery: Shape<typeof he> = {
       uploaded: 'Накладная загружена',
       uploading: 'Загружаем накладную · {seconds} с',
       noInvoice: 'Накладной сейчас нет — принимайте по заказу',
+      keepPhoto: 'Оставить прежнее фото', // review
       checking: 'Проверяем качество фото…',
       dark: 'Фото слишком тёмное — подойдите к свету и снимите ещё раз',
       blurry: 'Фото размыто — держите телефон ровно и снимите ещё раз',
@@ -165,7 +166,7 @@ export const receivingDelivery: Shape<typeof he> = {
         docDone: 'Сфотографирован',
         docReading: 'Сфотографирован, читается в фоне',
         docLater: 'Сфотографирован, будет прочитан, когда связь вернётся',
-        docUnread: 'Сфотографирован, прочитать не удалось', // review
+        docUnread: 'Сфотографирован, не прочитан', // review
         retakeRefused: 'Остаётся прежнее фото: оно уже в работе', // review
         sending: 'Отправка',
         sendingAuto: 'Автоматически, когда связь вернётся',

@@ -440,8 +440,10 @@ test.describe('a clear photo closes the delivery by itself', () => {
     await expect(page.getByTestId('scan-upload-file')).toBeVisible();
     await expect(page.getByTestId('scan-no-invoice')).toBeVisible();
     expect((await recordOf(d.grId)).status).toBe('pending');
-    // From there, as before: the camera again, and the same one photo closes.
-    const chooser = page.waitForEvent('filechooser');
+    // From there, as before: the camera again, and the same one photo closes. (A second tap right after the first
+    // is a double tap; nobody has closed a camera that fast.)
+    await page.waitForTimeout(900);
+    const chooser = page.waitForEvent('filechooser', { timeout: 10_000 });
     await page.getByTestId('scan-capture').tap();
     await (await chooser).setFiles(CLEAR);
     await expect(page.getByTestId('receipt-confirmed')).toBeVisible({ timeout: 30_000 });

@@ -21,6 +21,7 @@ import {
 } from '../outbox';
 import {
   GR_LINE_KIND,
+  PHOTO_KIND,
   SUBMIT_RECEIPT_KIND,
   clearMineOnDevice,
   countMineOnDevice,
@@ -31,7 +32,7 @@ import {
   outboxPhotoStore,
 } from '../fieldOutbox';
 import type { GrLinePayload } from '../lineOutbox';
-import { processQueue, type QueuedPhoto } from '../offlineQueue';
+import { dropQueuedPhoto, enqueuePhoto, processQueue, type QueuedPhoto } from '../offlineQueue';
 
 const A = { restaurantId: 'rest-a', userId: 'u-1' };
 const COLLEAGUE = { restaurantId: 'rest-a', userId: 'u-2', capturedByName: 'דנה' };
@@ -223,6 +224,24 @@ describe('outbox core (registerOutboxKind / enqueue / drain)', () => {
     expect(await store.list()).toEqual([]);
   });
 
+  it.each([
+    ['no signal', () => netErr()],
+    ['a busy server', () => httpErr(503, 'INTERNAL_SERVER_ERROR')],
+    ['a final no', () => httpErr(400, 'BAD_REQUEST')],
+  ])('an item that was taken out while it was in flight does not come back when its send fails (%s)', async (_why, failure) => {
+    const store = memoryOutboxStore();
+    registerOutboxKind('grLine', {
+      ...GR_LINE_KIND,
+      send: async () => {
+        expect(await removeItem(store, outboxKey('grLine', 'l1'), { userId: A.userId })).toBe(true);
+        throw failure();
+      },
+    });
+    await enqueue(store, 'grLine', line('l1', 9), A, { now: 1 });
+    await drainOutbox(store, { scope: A, now, lock: freeLock, isOnline: () => true });
+    expect(await store.list()).toEqual([]);
+  });
+
   it("decision 22: a colleague's item of this restaurant is sent and attributed; another restaurant's waits", async () => {
     const send = vi.fn().mockResolvedValue({});
     registerOutboxKind('grLine', { ...GR_LINE_KIND, send });
@@ -295,6 +314,35 @@ describe('photo kind: the W1 photo queue lives in the outbox', () => {
     const [left] = await view.list();
     expect(left!.clientUploadId).toBe('p2');
     expect(left!.attempts).toBe(1); // processQueue's attempt bookkeeping survives the view
+  });
+
+  it('a photo that was taken again before it was sent: one photo goes up, the new one, and it says what it is for', async () => {
+    resetOutboxKinds();
+    const store = memoryOutboxStore();
+    const view = outboxPhotoStore(store);
+    const { createdAt: _c, attempts: _a, lastError: _l, ...first } = photo('first');
+    await enqueuePhoto(first, view);
+    // The line comes back for a moment: the first photo is on its way when the second takes its place, and then it drops.
+    const sent: Array<[string, boolean | undefined]> = [];
+    let drop = true;
+    registerOutboxKind('photo', {
+      ...PHOTO_KIND,
+      send: async (p) => {
+        if (drop) {
+          drop = false;
+          await enqueuePhoto({ ...first, clientUploadId: 'second', replacePhoto: true }, view);
+          await dropQueuedPhoto('first', view);
+          throw netErr();
+        }
+        sent.push([p.clientUploadId, p.replacePhoto]);
+      },
+    });
+    const run = () => drainOutbox(store, { scope: A, now: () => Date.now() + 1, lock: freeLock, isOnline: () => true });
+    await run();
+    expect((await view.list()).map((p) => p.clientUploadId)).toEqual(['second']);
+    await run();
+    expect(sent).toEqual([['second', true]]);
+    expect(await store.list()).toEqual([]);
   });
 
   it('the sign-out guard counts and deletes ONLY this user\'s items, every kind', async () => {

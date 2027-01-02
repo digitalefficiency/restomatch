@@ -6,6 +6,7 @@ import { Check, FileScan, FileWarning, Info, Loader2, RefreshCw, Scale } from 'l
 
 import type { LineSaveUi } from '@/app/showcase/receiver/_steps/AdjustQuantities';
 import { InvoiceScan } from '@/app/showcase/receiver/_steps/InvoiceScan';
+import { useScanInput } from '@/app/showcase/receiver/_steps/scanInput';
 import { Reconciliation } from '@/app/showcase/receiver/_steps/Reconciliation';
 import { StepHeader } from '@/app/showcase/receiver/_steps/SupplierSelect';
 import type { QtyTolerance } from '@/app/showcase/receiver/_steps/qtyEntry';
@@ -25,10 +26,11 @@ import { deliveryNote } from '@/lib/i18n/messages/deliveryNote';
 import { ingest } from '@/lib/i18n/messages/ingest';
 import { RECEIVING_PATH } from '@/lib/nav/deliveries';
 import { useTellTrail } from '@/lib/nav/trail';
+import { useOnline } from '@/lib/net/online';
 import { requestReauth } from '@/lib/net/reauth';
 import { blobToBase64, ensureUploadable } from '@/lib/scanPrep';
 import { isSessionExpired } from '@/lib/pwa/authGate';
-import { SYNCED_EVENT, enqueuePhoto, idbAvailable, isNetworkError, isTransientFailure, type SyncedPhotoDetail } from '@/lib/pwa/offlineQueue';
+import { SYNCED_EVENT, dropQueuedPhoto, enqueuePhoto, idbAvailable, isNetworkError, isTransientFailure, type SyncedPhotoDetail } from '@/lib/pwa/offlineQueue';
 import { adaptCount, walkInLines } from './_walkIn';
 import { keepAdjusted, markFromCount, type PoLineRow, type ReceiptLineRow } from './_adapters';
 import { QuotaReason } from '@/lib/components/QuotaReason';
@@ -37,7 +39,7 @@ import { fromGrLine } from './_count';
 import { withoutStamp, type GrLinePayload, type RowStamp } from '@/lib/pwa/lineOutbox';
 import { localizeInvoiceLines, localizePoLines, localizeReceiptLines, type LocalNames } from './_localize';
 import { receivingErrorText as errorText } from './_errors';
-import { pollInvoiceUntilRead } from './_poll';
+import { pollInvoiceUntilRead, pressOnce } from './_poll';
 import { buildSlipLines, lineIssues, needsSlip } from './_dockSlip';
 import {
   payloadFor,
@@ -61,20 +63,22 @@ import { dockGaps, restoredMark } from './_dock';
 import { DockNotClosedSheet, type DocState } from './dock-close-sheet';
 import { DeliveryNoteField } from './delivery-note-field';
 import { DockCount } from './dock-count';
-import { DockDone } from './dock-done';
+import { DockDone, type PaperState } from './dock-done';
 // Part of the page, not fetched when it is needed: with no signal at the door it could not be.
 import { DockSlip, type SlipFacts } from './dock-slip';
 import { WalkInItems } from './walk-in-items';
 
 /** How long to keep checking in the background after the receiver moved on. */
 const BACKGROUND_POLL_MS = 10 * 60_000;
-/** After this long reading, offer "continue with the order" (perf-states-11, NN/g 10 s). */
+/** After this long the reading screen says that it takes its time (perf-states-11, NN/g 10 s). The way on is there from the start. */
 export const STILL_READING_AFTER_MS = 10_000;
 /** The number of a delivery note reaches the receipt a moment after the paper is read. */
 const NOTE_SETTLES_MS = 1_500;
 /** How long a receipt that is closed by now waits for the name of the next delivery. */
 const NEXT_WAIT_MS = 400;
-
+/** After the close: how often, and how many times at most, the screen asks whether the photo was read. */
+const PAPER_EVERY_MS = 5_000;
+const PAPER_ASKS = 120;
 
 /** What the screen asks of a photographed paper before anything of it may be shown. */
 interface PaperRead {
@@ -250,7 +254,9 @@ export function ReceivingWizard({
   const [registerRetry, setRegisterRetry] = useState<CapturedImage | null>(null);
   /** Bumped on retake / skip / unmount — cancels any in-flight poll. */
   const pollTokenRef = useRef(0);
-  const skipWaitRef = useRef(false);
+  /** "המשיכו מול ההזמנה" on the reading screen: it may be pressed before the invoice is registered, and is kept until then. */
+  const goOnRef = useRef(pressOnce());
+  const [goingOn, setGoingOn] = useState(false);
   const submittingRef = useRef(false);
   const capturingRef = useRef(false);
   /** Lines the receiver changed by hand — kept when the review is rebuilt, never reset to the invoice. */
@@ -262,12 +268,33 @@ export function ReceivingWizard({
   const resultRef = useRef(result);
   resultRef.current = result;
   const [marks, setMarksState] = useState<Record<string, LineMark>>(countFirstStart?.initialMarks ?? {});
-  /** "צילום המסמך וסגירה": once the photo is in (or kept on the phone), the receipt closes. */
-  const [closeAfterPhoto, setCloseAfterPhoto] = useState(false);
+  /** "צילום המסמך וסגירה": asked for, and then, once the photo is in (or kept on the phone), `now`: the receipt closes. */
+  const [closeAfterPhoto, setCloseAfterPhoto] = useState<'no' | 'asked' | 'now'>('no');
   const marksRef = useRef(marks);
   const [grLineIdByKey, setGrLineIdByKeyState] = useState<Record<string, string>>({});
   const grLineIdByKeyRef = useRef(grLineIdByKey);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
+  /** What was chosen on the one input of the flow; the photo step takes it from here. */
+  const [picked, setPicked] = useState<{ file: File; n: number } | null>(null);
+  const picksRef = useRef(0);
+  const scanInput = useScanInput((file) => {
+    picksRef.current += 1;
+    setPicked({ file, n: picksRef.current });
+    // Taken again after the close: only a photo leads away from the closing screen, a closed camera does not.
+    setStep((s) => (s === 'CONFIRMED' || s === 'ADJUST_QUANTITIES' ? 'SCAN_INVOICE' : s));
+  });
+  useEffect(() => {
+    if (step !== 'SCAN_INVOICE') setPicked(null); // handled, or left behind: never a second time
+  }, [step]);
+  /** The photo is being registered. */
+  const [registering, setRegistering] = useState(false);
+  /** The first photo this flow kept or registered, by its scan: any other one is meant to take its place. */
+  const firstPhotoRef = useRef<string | null>(null);
+  /** The photo of this delivery that waits in the phone's queue. */
+  const keptPhotoRef = useRef<string | null>(null);
+  /** "צלמו שוב" was pressed on the closing screen, and whether the server kept the earlier photo. */
+  const [retakeAsked, setRetakeAsked] = useState(false);
+  const [retakeRefused, setRetakeRefused] = useState(false);
   const onSlipOff = useCallback(() => setSlipOff(true), []);
   const [poLines, setPoLines] = useState<PoLineRow[]>(po.lines);
   // Receiver languages (S14): Hebrew → ar/ru/th/ti names for this PO/invoice.
@@ -312,6 +339,8 @@ export function ReceivingWizard({
   );
   // A queued close hands the receipt to the background drainer: release the group.
   const [closeQueued, setCloseQueued] = useState(false);
+  /** Closed in this visit, or waiting on this phone to be closed. The photo step after it is a second photo. */
+  const closedHere = confirmedAt !== null || closeQueued;
   useClaimReceiptGroup(closeQueued ? null : grId);
   // Once the receipt's version is known, sort the stored rows: current ones go, stale ones are held.
   useEffect(() => {
@@ -334,7 +363,7 @@ export function ReceivingWizard({
   // Count first, before its receipt exists: the count is only on this phone, so leaving asks first too (RCV-02).
   const preCountUnsent =
     countFirst && Object.keys(grLineIdByKey).length === 0 ? Object.values(marks).filter((m) => m.touched).length : 0;
-  const { leave } = useLeaveGuard((unsent > 0 || preCountUnsent > 0) && step !== 'CONFIRMED', setLeaveAsk);
+  const { leave } = useLeaveGuard((unsent > 0 || preCountUnsent > 0) && !closedHere, setLeaveAsk);
 
   // A step change moves focus to its heading and the page to the top (a11y-06).
   const firstStep = useRef(true);
@@ -343,16 +372,19 @@ export function ReceivingWizard({
       firstStep.current = false;
       return;
     }
-    rootRef.current?.querySelector<HTMLElement>('[data-step-heading]')?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0 });
+    // Back from a second photo: to the line that was left, where the answer stands.
+    const left = rootRef.current?.querySelector<HTMLElement>('[data-step-left]');
+    (left ?? rootRef.current?.querySelector<HTMLElement>('[data-step-heading]'))?.focus({ preventScroll: true });
+    if (left) left.scrollIntoView({ block: 'center' });
+    else window.scrollTo({ top: 0 });
   }, [step]);
 
   // Remember the receipt + invoice on this device so a reload resumes the same read.
   useEffect(() => {
-    if (grId && step !== 'CONFIRMED' && step !== 'SUMMARY' && step !== 'RESUMING') {
+    if (grId && !closedHere && step !== 'SUMMARY' && step !== 'RESUMING') {
       writeDraft(draftKey, { grId, invoiceId, savedAt: Date.now(), version: receiptVersion });
     }
-  }, [grId, invoiceId, step, draftKey, receiptVersion]);
+  }, [grId, invoiceId, step, draftKey, receiptVersion, closedHere]);
 
   // Is there anything to dispute? (short / rejected / over-priced / unordered / duplicate)
   const slipNeeded = useMemo(
@@ -434,6 +466,7 @@ export function ReceivingWizard({
       // photo in IndexedDB under the SAME clientUploadId; the PWA shell uploads
       // it when back online (idempotent, M8). An empty publicUrl = queued.
       const queue = async (): Promise<UploadedScan> => {
+        const earlier = keptPhotoRef.current;
         await enqueuePhoto({
           clientUploadId,
           restaurantId: restaurantId!,
@@ -445,10 +478,17 @@ export function ReceivingWizard({
           blob: file,
           // Shared tablet: a colleague may upload it later — "צולם על ידי".
           capturedByName: receiverName ?? null,
+          ...(firstPhotoRef.current ? { replacePhoto: true } : {}),
         });
+        // Taken again before it was sent: one photo goes up, the new one.
+        if (earlier) await dropQueuedPhoto(earlier);
+        keptPhotoRef.current = clientUploadId;
+        firstPhotoRef.current ??= `queued-${clientUploadId}`;
         return { invoiceId: `queued-${clientUploadId}`, publicUrl: '', scanRouteUrl: '', storagePath: '', mimeType: file.type };
       };
-      const canQueue = offlineQueue && Boolean(restaurantId) && Boolean(userId) && idbAvailable();
+      // In place of a photo that is registered already nothing is kept for later: whether it may be replaced is said now.
+      const registered = closedHere && invoiceId !== null;
+      const canQueue = offlineQueue && Boolean(restaurantId) && Boolean(userId) && idbAvailable() && !registered;
       if (canQueue && !navigator.onLine) return queue();
       const contentBase64 = await blobToBase64(file);
       let r;
@@ -463,6 +503,11 @@ export function ReceivingWizard({
         if (canQueue && isNetworkError(err)) return queue();
         throw err;
       }
+      if (keptPhotoRef.current) {
+        const earlier = keptPhotoRef.current;
+        keptPhotoRef.current = null;
+        await dropQueuedPhoto(earlier).catch(() => undefined);
+      }
       return {
         invoiceId: r.invoiceId,
         // Short-lived signed URL: ONLY for the immediate register/OCR step. It is
@@ -474,7 +519,7 @@ export function ReceivingWizard({
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [po.supplierName, offlineQueue, restaurantId, userId],
+    [po.supplierName, offlineQueue, restaurantId, userId, closedHere, invoiceId],
   );
 
   /** The goods receipt (created on the receiver's first real action, never on page view). */
@@ -629,9 +674,37 @@ export function ReceivingWizard({
       // M8: ignore a second tap while the first registration is in flight.
       if (capturingRef.current) return;
       capturingRef.current = true;
-      setImage(captured);
+      setRegistering(true);
       setError(null);
       setRegisterRetry(null);
+      const replacePhoto = replacesEarlier(captured);
+
+      // "צלמו שוב" after the close: the same invoice with this photo, read once more. Or the first photo
+      // stays, because it was worked on meanwhile, and the closing screen says so.
+      if (closedHere) {
+        try {
+          if (captured.publicUrl && grId) {
+            const reg = await registerInvoice.mutateAsync({ grId, imageUrl: captured.publicUrl, supplierId: po.supplierId, replacePhoto: true });
+            const refused = 'resumed' in reg && reg.resumed === true;
+            setRetakeRefused(refused);
+            setInvoiceId(reg.invoiceId);
+            if (!refused) {
+              setImage(captured);
+              // What is known of the first photo's reading says nothing of this one.
+              await utils.deliveryNote.ofPaper.cancel({ invoiceId: reg.invoiceId });
+              utils.deliveryNote.ofPaper.setData({ invoiceId: reg.invoiceId }, { id: reg.invoiceId, status: 'ocr_pending', ocrFailed: false, deliveryNote: null });
+            }
+          } else setImage(captured);
+          setStep('CONFIRMED');
+        } catch {
+          setRegisterRetry(onRegisterError(captured).retry);
+        } finally {
+          capturingRef.current = false;
+          setRegistering(false);
+        }
+        return;
+      }
+      setImage(captured);
 
       // Flag dockCountFirst: the document comes after the count. It is registered for reading
       // (or kept on the phone until it can upload) and the receiver goes straight back to the
@@ -641,14 +714,16 @@ export function ReceivingWizard({
           if (captured.publicUrl) {
             const activeGrId = await startCountReceipt();
             if (!activeGrId) throw new Error('no receipt');
-            const reg = await registerInvoice.mutateAsync({ grId: activeGrId, imageUrl: captured.publicUrl, supplierId: po.supplierId });
+            const reg = await registerInvoice.mutateAsync({ grId: activeGrId, imageUrl: captured.publicUrl, supplierId: po.supplierId, ...replacePhoto });
             setInvoiceId(reg.invoiceId);
-            watchInBackground(reg.invoiceId, ++pollTokenRef.current).catch(() => null);
+            if (closeAfterPhoto === 'no') watchInBackground(reg.invoiceId, ++pollTokenRef.current).catch(() => null);
           } else if (offlineQueue && captured.invoiceId?.startsWith('queued-')) {
             setNotice(tIngest('pwa.savedOffline'));
           }
+          // Closing: from here, without a look at the count in between.
+          if (closeAfterPhoto === 'asked') setCloseAfterPhoto('now');
           // Back to the count; if it was never built here (reopened with no signal), build it now.
-          if (resultRef.current) setStep('ADJUST_QUANTITIES');
+          else if (resultRef.current) setStep('ADJUST_QUANTITIES');
           else await buildFromPoOnly(grIdRef.current);
         } catch {
           const failed = onRegisterError(captured);
@@ -656,6 +731,7 @@ export function ReceivingWizard({
           setStep(failed.step);
         } finally {
           capturingRef.current = false;
+          setRegistering(false);
         }
         return;
       }
@@ -667,9 +743,13 @@ export function ReceivingWizard({
         if (offlineQueue && captured.invoiceId?.startsWith('queued-')) setNotice(tIngest('pwa.savedOffline'));
         await buildFromPoOnly(grId);
         capturingRef.current = false;
+        setRegistering(false);
         return;
       }
 
+      const waited = goOnRef.current.start();
+      setGoingOn(false);
+      setElapsedMs(0);
       setStep('PROCESSING');
       try {
         const activeGrId = await ensureReceipt(grId);
@@ -677,6 +757,7 @@ export function ReceivingWizard({
           grId: activeGrId,
           imageUrl: captured.publicUrl,
           supplierId: po.supplierId,
+          ...replacePhoto,
         });
         setInvoiceId(reg.invoiceId);
 
@@ -688,7 +769,7 @@ export function ReceivingWizard({
           return;
         }
 
-        await pollAndShow(activeGrId, reg.invoiceId);
+        await pollAndShow(activeGrId, reg.invoiceId, waited);
       } catch {
         // Not saved: say so, with one-tap retry of the same scan — never a silent
         // count with no invoice (the receiver can still choose "no invoice now").
@@ -697,30 +778,47 @@ export function ReceivingWizard({
         setStep(failed.step);
       } finally {
         capturingRef.current = false;
+        setRegistering(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [grId, po.id, po.supplierId, locale, offlineQueue, countFirst],
+    [grId, po.id, po.supplierId, locale, offlineQueue, countFirst, closedHere, closeAfterPhoto],
   );
 
-  // "צילום המסמך וסגירה": back on the count with the photo in (or kept on the phone) → close.
+  /** A photo that is meant to take the place of an earlier one of this flow says so: the server never does it unasked. */
+  function replacesEarlier(captured: CapturedImage): { replacePhoto?: true } {
+    const scan = captured.invoiceId ?? null;
+    const earlier = firstPhotoRef.current;
+    firstPhotoRef.current ??= scan;
+    return earlier !== null && earlier !== scan ? { replacePhoto: true } : {};
+  }
+
+  // "צילום המסמך וסגירה": the photo is in (or kept on the phone) → close. What did not close is said on the count.
   useEffect(() => {
-    if (!closeAfterPhoto || step !== 'ADJUST_QUANTITIES' || capturingRef.current) return;
-    setCloseAfterPhoto(false);
-    void submit();
+    if (closeAfterPhoto !== 'now') return;
+    setCloseAfterPhoto('no');
+    void submit().then((closed) => {
+      if (!closed) setStep((s) => (s === 'SCAN_INVOICE' ? 'ADJUST_QUANTITIES' : s));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [closeAfterPhoto, step, invoiceId, image]);
+  }, [closeAfterPhoto]);
 
   /** A registered invoice: poll until OCR read it, then the review (or the order-only count). */
-  async function pollAndShow(activeGrId: string, id: string) {
+  async function pollAndShow(activeGrId: string, id: string, waited: Promise<void>) {
     const token = ++pollTokenRef.current;
-    skipWaitRef.current = false;
-    setElapsedMs(0);
-    const { outcome, invoice } = await pollInvoiceUntilRead({
-      fetch: () => utils.receiving.getInvoice.fetch({ invoiceId: id }),
-      onTick: setElapsedMs,
-      isCancelled: () => pollTokenRef.current !== token || skipWaitRef.current,
-    });
+    let goOn = false;
+    // Whoever does not wait goes on at the press, not at the poll's next step.
+    const { outcome, invoice } = await Promise.race([
+      pollInvoiceUntilRead({
+        fetch: () => utils.receiving.getInvoice.fetch({ invoiceId: id }),
+        onTick: setElapsedMs,
+        isCancelled: () => pollTokenRef.current !== token || goOn,
+      }),
+      waited.then(() => {
+        goOn = true;
+        return { outcome: 'cancelled' as const, invoice: null };
+      }),
+    ]);
     if (pollTokenRef.current !== token) return; // retaken meanwhile
     if (outcome === 'ready' && (await asDeliveryNote(invoice, token))) {
       if (pollTokenRef.current === token) await buildFromPoOnly(activeGrId);
@@ -752,6 +850,9 @@ export function ReceivingWizard({
       setImage({ ...image, invoiceId: d.invoiceId });
       setGrId(d.grId);
       setInvoiceId(d.invoiceId);
+      keptPhotoRef.current = null;
+      if (d.refused) setRetakeRefused(true);
+      if (d.started) setMine(true);
       setNotice(null);
       if (countFirst) {
         // Counted blind: the engine reads it after the close. The queue may have started the receipt: attach the count to it.
@@ -1178,23 +1279,23 @@ export function ReceivingWizard({
   }
 
   /** Close the receipt: every line is already saved (or flushed now); then submitReceipt re-matches. */
-  async function submit(started: string | null = null) {
+  async function submit(started: string | null = null): Promise<boolean> {
     // Count first: the receipt starts on the first action; a close before it exists starts it now.
     if (countFirst && !started && (!grIdRef.current || Object.keys(grLineIdByKeyRef.current).length === 0) && !readOnly && result) {
       setClosing(true);
       const id = await startCountReceipt();
       setClosing(false);
-      if (id) await submit(id);
+      if (id) return submit(id);
       // Nothing closed. Without a connection a sheet says so and what is kept; anything else the line by the button said.
-      else setNotClosed(noSignalRef.current);
-      return;
+      setNotClosed(noSignalRef.current);
+      return false;
     }
     const grId = started ?? grIdRef.current;
-    if (readOnly || !grId || !result) return;
+    if (readOnly || !grId || !result) return false;
     // This open/close cycle's version as of now (a receipt started a moment ago is not in state yet).
     const version = stampRef.current?.grId === grId ? stampRef.current.version : receiptVersion;
     // Double-tap on "close receipt" must not submit twice.
-    if (submittingRef.current) return;
+    if (submittingRef.current) return false;
     submittingRef.current = true;
     setClosing(true);
     setFooterError(null);
@@ -1210,12 +1311,13 @@ export function ReceivingWizard({
           // No signal (W2-05): the close waits in the field outbox behind this receipt's counts and
           // goes by itself — the same close key, so it is ONE close however often it is retried.
           await queueClose(grId, version);
+          return true;
         } else setFooterError(td('delivery.count.offline'));
-        return;
+        return false;
       }
       if (flushed.failed.length > 0) {
         setFooterError(td('delivery.count.saveFailed', { count: formatNumber(flushed.failed.length, locale) }));
-        return;
+        return false;
       }
       pollTokenRef.current += 1; // stop background OCR polling
       // Beside the close, so that the closing screen opens with its button for the next delivery in place.
@@ -1238,6 +1340,7 @@ export function ReceivingWizard({
       outbox.clear();
       writeLocalMarks(localMarksKey, null);
       await utils.receiving.todayExpectations.invalidate();
+      return true;
     } catch (err) {
       if (isSessionExpired(err)) {
         requestReauth();
@@ -1252,6 +1355,7 @@ export function ReceivingWizard({
               : errorText(err, t, locale),
         );
       }
+      return false;
     } finally {
       submittingRef.current = false;
       setClosing(false);
@@ -1300,6 +1404,35 @@ export function ReceivingWizard({
   const exceptions = result ? result.lines.filter((l) => lineIssues(l, marks[lineKey(l)], tolerance).length > 0).length : 0;
   // Registered for reading, or kept on the phone until it can upload (S13), or not photographed.
   const docState: DocState = invoiceId ? 'done' : image?.invoiceId?.startsWith('queued-') ? 'queued' : 'none';
+  /** The document can still be photographed: marks are kept (count first, invoice in parallel — RCV-05). */
+  const mayPhoto = !readOnly && (countFirst ? docState === 'none' : Boolean(result?.invoiceMeta.noInvoice) && !invoiceId && !image);
+
+  // After the close: what became of the photo, asked until it is read.
+  const online = useOnline();
+  const paperAnswer = trpc.deliveryNote.ofPaper.useQuery(
+    { invoiceId: invoiceId ?? '' },
+    {
+      enabled: step === 'CONFIRMED' && invoiceId !== null,
+      staleTime: 0,
+      refetchInterval: (q) => (q.state.data?.status === 'ocr_pending' && q.state.dataUpdateCount < PAPER_ASKS ? PAPER_EVERY_MS : false),
+    },
+  ).data;
+  const paper: PaperState = paperAnswer
+    ? paperAnswer.ocrFailed
+      ? 'unread'
+      : paperAnswer.status === 'ocr_pending'
+        ? 'reading'
+        : 'read'
+    : countFirst || ocrNotice === 'reading'
+      ? 'reading'
+      : 'read';
+  // "צלמו שוב" stands only while it works: a photo still on this phone, or one that is not read yet, for whoever
+  // received the delivery. (The server has the last word; its no is said on the screen.)
+  const mayRetake = !readOnly && !retakeRefused && (docState === 'queued' || (docState === 'done' && mine && online && paper !== 'read'));
+  // The input is on the page wherever a press may open the camera, and stays while the camera is open.
+  const withInput =
+    !readOnly &&
+    (step === 'SCAN_INVOICE' || (step === 'ADJUST_QUANTITIES' && mayPhoto) || (step === 'CONFIRMED' && (mayRetake || retakeAsked)));
 
   return (
     <div
@@ -1318,12 +1451,16 @@ export function ReceivingWizard({
           <span>{error}</span>
         </div>
       ) : null}
-      {notice ? (
+      {/* On the closing screen the line of the document says it. */}
+      {notice && step !== 'CONFIRMED' ? (
         <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-line bg-surface-2 px-4 py-3 text-base text-ink" dir={dir} data-testid="wizard-notice">
           <Info className="mt-0.5 h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
           <span>{notice}</span>
         </div>
       ) : null}
+
+      {/* One input for every photo of the delivery: the press that asks for the photo opens the camera in the same tap. */}
+      {withInput ? scanInput.element : null}
 
       {step === 'RESUMING' ? (
         <div role="status" className="flex items-center justify-center gap-2 py-16 text-base text-muted" dir={dir}>
@@ -1381,14 +1518,21 @@ export function ReceivingWizard({
       {step === 'SCAN_INVOICE' && !readOnly ? (
         <InvoiceScan
           supplierName={supplierLabel}
-          image={image}
+          image={closedHere ? null : image}
           uploadFile={restaurantId ? authedUpload : undefined}
-          onCapture={(img) => void onCapture(img)}
-          noInvoiceLabel={po.walkIn ? tw('count.noInvoice') : undefined}
+          onCapture={onCapture}
+          input={scanInput}
+          picked={picked}
+          goesOn
+          busy={closing || closeAfterPhoto === 'now' ? td('delivery.count.closing') : registering ? t('steps.scan.uploading') : null}
+          noInvoiceLabel={closedHere ? td('delivery.scan.keepPhoto') : po.walkIn ? tw('count.noInvoice') : undefined}
           onNoInvoice={() => {
+            setRegisterRetry(null);
+            // After the close the first photo simply stays.
+            if (closedHere) setStep('CONFIRMED');
             // Count first: back to the count (marks kept), and no close waiting on a photo.
-            if (countFirst && result) {
-              setCloseAfterPhoto(false);
+            else if (countFirst && result) {
+              setCloseAfterPhoto('no');
               setStep('ADJUST_QUANTITIES');
             } else void buildFromPoOnly(grId);
           }}
@@ -1403,8 +1547,10 @@ export function ReceivingWizard({
           locale={locale}
           elapsedMs={elapsedMs}
           stillReading={elapsedMs >= STILL_READING_AFTER_MS}
+          goingOn={goingOn}
           onSkip={() => {
-            skipWaitRef.current = true;
+            setGoingOn(true);
+            goOnRef.current.press();
           }}
         />
       ) : null}
@@ -1504,11 +1650,12 @@ export function ReceivingWizard({
             footerMessage={footerError}
             countFirst={countFirst}
             doc={docState}
-            // The document can still be photographed: marks are kept (count first, invoice in parallel — RCV-05).
+            // The camera opens in the tap itself; whoever closes it stands on the photo step, with its other ways.
             onPhoto={
-              (countFirst ? docState === 'none' : result.invoiceMeta.noInvoice && !invoiceId && !image) && !readOnly
+              mayPhoto
                 ? (opts) => {
-                    setCloseAfterPhoto(Boolean(countFirst && opts?.closeAfter));
+                    scanInput.pick('photo');
+                    setCloseAfterPhoto(countFirst && opts?.closeAfter ? 'asked' : 'no');
                     setStep('SCAN_INVOICE');
                   }
                 : undefined
@@ -1561,6 +1708,17 @@ export function ReceivingWizard({
           waitsFor={po.walkIn ? tw('count.done') : undefined}
           doc={docState}
           countFirst={countFirst}
+          paper={paper}
+          onRetake={
+            mayRetake
+              ? () => {
+                  setRetakeAsked(true);
+                  scanInput.pick('photo');
+                }
+              : undefined
+          }
+          retakeAsked={retakeAsked}
+          retakeRefused={retakeRefused}
           closeQueued={closeQueued}
           resetLabel={next?.label ?? t('steps.confirmed.backToInbox')}
           onReset={() => router.push(next ? `/dashboard/receiving/${next.poId}` : listHref)}
@@ -1729,7 +1887,7 @@ function OcrNoticeBanner({
  * Reading the invoice (RCV-22, perf-states-11): honest stages from what is
  * actually known — the invoice is in (done), its lines are being read (with the
  * seconds so far), the comparison waits for that. Nothing loops, nothing ticks
- * "done" before it happened; "continue with the order" appears at 10 s.
+ * "done" before it happened; "continue with the order" is there from the first moment.
  */
 function ProcessingPoll({
   t,
@@ -1738,6 +1896,7 @@ function ProcessingPoll({
   locale,
   elapsedMs,
   stillReading,
+  goingOn,
   onSkip,
 }: {
   t: Translator<typeof receiving.he>;
@@ -1746,6 +1905,8 @@ function ProcessingPoll({
   locale: 'he' | 'en';
   elapsedMs: number;
   stillReading: boolean;
+  /** Pressed: the count is on its way. */
+  goingOn: boolean;
   onSkip: () => void;
 }) {
   const seconds = formatNumber(Math.round(elapsedMs / 1000), locale);
@@ -1788,16 +1949,16 @@ function ProcessingPoll({
           </li>
         ))}
       </ol>
-      {stillReading ? (
-        <button
-          type="button"
-          onClick={onSkip}
-          data-testid="skip-ocr-wait"
-          className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary"
-        >
-          {t('steps.processing.continueWithOrder')}
-        </button>
-      ) : null}
+      <button
+        type="button"
+        onClick={onSkip}
+        disabled={goingOn}
+        data-testid="skip-ocr-wait"
+        className="mt-4 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary"
+      >
+        {goingOn ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : null}
+        {t('steps.processing.continueWithOrder')}
+      </button>
     </div>
   );
 }
