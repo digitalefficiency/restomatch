@@ -204,6 +204,20 @@ describe('the cards of a DataTable', () => {
     expect(out).toEqual(['תנובה', 'תעודות החודש', '3']);
   });
 
+  it('the only action of a row stands in its last line; two are buttons of their own', () => {
+    const act = (id: string, label: string) => ({ id, label, onRun: () => undefined });
+    const out = (...actions: object[]) =>
+      cardsOf(html(h(DataTable, { id: 't', caption: 'x', rows: [row], columns: cols, rowKey: (x: R) => x.id, rowActions: () => actions })));
+    const buttons = (s: string) => s.match(/<button[^>]*>/g) ?? [];
+    const one = buttons(out(act('fix', 'תיקון כמות')));
+    expect(one).toHaveLength(1);
+    expect(one[0]).toContain('h-11');
+    expect(one[0]).not.toContain('border');
+    const two = buttons(out(act('yes', 'אישור'), act('no', 'דחייה')));
+    expect(two).toHaveLength(2);
+    for (const tag of two) expect(tag).toContain('h-12');
+  });
+
   it('with an address the name is a link in the table; on a card it stays plain text inside the button', () => {
     const out = (props: object) =>
       html(h(DataTable, { id: 't', caption: 'x', rows: [row], columns: cols, rowKey: (x: R) => x.id, onOpen: () => undefined, ...props }));

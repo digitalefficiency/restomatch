@@ -36,6 +36,8 @@ export interface RowCardProps extends Omit<React.ComponentPropsWithoutRef<'li'>,
   align?: 'end' | 'top';
   /** Words and dates: "name: value", a line each. */
   lines?: readonly CardFact[];
+  /** The one quiet action of a row, at the end of its lines: its 44 px take no room of their own. */
+  lineEnd?: React.ReactNode;
   /** What else can be done with the row. Each has its own 44 px and lies above the card's link. */
   actions?: React.ReactNode;
 }
@@ -91,6 +93,7 @@ export function RowCard({
   perLine = figures.length === 2 || figures.length === 4 ? 2 : 3,
   align = 'end',
   lines = [],
+  lineEnd,
   actions,
   children,
   className,
@@ -134,15 +137,20 @@ export function RowCard({
           ))}
         </dl>
       ) : null}
-      {lines.length > 0 ? (
+      {lines.length > 0 || lineEnd != null ? (
         // 10 px: here the 44 px of the name end, so nothing in the first line lies on them.
-        <dl className="mt-2.5 space-y-1 tabular-nums [overflow-wrap:anywhere]">
-          {lines.map((f) => (
-            <div key={f.id} data-fact={f.id}>
-              <dt className="inline text-muted">{f.name}:</dt> <dd className="inline text-ink">{f.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-2.5 flex min-h-5 items-end gap-3">
+          {lines.length > 0 ? (
+            <dl className="min-w-0 flex-1 space-y-1 tabular-nums [overflow-wrap:anywhere]">
+              {lines.map((f) => (
+                <div key={f.id} data-fact={f.id}>
+                  <dt className="inline text-muted">{f.name}:</dt> <dd className="inline text-ink">{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {lineEnd != null ? <div className="relative -my-3 -me-2.5 ms-auto shrink-0">{lineEnd}</div> : null}
+        </div>
       ) : null}
     </>
   );

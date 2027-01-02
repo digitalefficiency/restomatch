@@ -7,9 +7,12 @@ import { e2eSql } from './helpers';
  *  - on a phone and on a tablet no table is wider than the box it stands in, so nothing is cut beside the screen;
  *  - whatever is pressed with a finger has 44 by 44 px that are its own, and no other target lies over it;
  *  - the cards of a phone are the rows of the desk: the same ones, in the same order, with the same figures;
+ *  - what stands in a row is not bold: 600 is for titles and totals (SPEC §3), and on a card the name is the title;
+ *  - a long list of names starts short on a phone, and nothing in it is out of reach;
  *  - the page ends where its content ends, and a sheet of paper holds every row.
  *
- * The demo restaurant has no second branch, no dishes and no stock count, so they are added here and taken out after.
+ * The demo restaurant has no second branch, no dishes, no stock count and no agreed prices, so they are added here and
+ * taken out after.
  */
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -42,6 +45,8 @@ async function readPriceList(page: Page) {
 
 /** Too low today, and not of a table: the way back in the page's head. The trail takes its place. Only shrinks. */
 const KNOWN_SMALL = ['all branches · small target · חזרה לסקירת הרשת'];
+/** The desk's table of agreed prices draws itself and still has its name and its price in bold. Only shrinks. */
+const KNOWN_BOLD = ['contract prices'];
 
 const SCREENS: Screen[] = [
   { name: 'suppliers', path: () => '/dashboard/suppliers', rows: true },
@@ -64,6 +69,8 @@ const SCREENS: Screen[] = [
   { name: 'product', path: () => `/dashboard/products/${ids.product}` },
   { name: 'catalogue', path: () => '/dashboard/catalog', rows: true },
   { name: 'price list, before it is imported', path: () => `/dashboard/catalog/import?supplierId=${ids.supplier}`, then: readPriceList, rows: true },
+  { name: 'contract prices', path: () => '/dashboard/contracts?tab=contracts', rows: true },
+  { name: 'alert limits', path: () => '/dashboard/contracts?tab=thresholds', rows: true },
   { name: 'integrations', path: () => '/dashboard/integrations' },
 ];
 
@@ -132,6 +139,17 @@ test.beforeAll(async () => {
       sql`select po.id from purchase_orders po join match_runs m on m.po_id = po.id where po.restaurant_id = ${r} order by po.created_at desc, po.id limit 1`,
     );
     ids.product = await one(sql`select product_id as id from price_history where restaurant_id = ${r} group by product_id order by count(*) desc, product_id limit 1`);
+
+    // Agreed prices: one that goes on, one that ends soon, a large one, one from a file. Limits: of a supplier, of a kind of goods, of both.
+    await sql`
+      insert into supplier_contract_prices (restaurant_id, supplier_id, product_id, unit, contract_price, valid_from, valid_to, source, note)
+      select ${r}, ${ids.supplier}, p.id, p.default_unit, case p.i when 3 then 123456.789 else 12.5 * p.i end, current_date - 400,
+             case when p.i = 2 then current_date + 20 end, case when p.i = 4 then 'import' else 'manual' end, ${TAG}
+      from (select id, default_unit, row_number() over (order by canonical_name) i from products where restaurant_id = ${r}) p where p.i <= 4`;
+    await sql`
+      insert into price_alert_thresholds (restaurant_id, supplier_id, category, threshold_pct, window_days, enabled)
+      values (${r}, null, ${TAG}, 0.05, 14, true), (${r}, ${ids.supplier}, ${TAG}, 0.125, 30, false),
+             (${r}, null, ${`${TAG} ${LONG_DISH}`}, 5, 120, true)`;
   } finally {
     await sql.end();
   }
@@ -145,6 +163,8 @@ test.afterAll(async () => {
     await sql`delete from inventory_counts where restaurant_id = ${r} and id in (select id from inventory_counts where restaurant_id = ${r} and food_sales_ex_vat = 184000)`;
     if (ids.posImport) await sql`delete from pos_sales_imports where id = ${ids.posImport}`;
     await sql`delete from recipes where restaurant_id = ${r} and category = ${TAG}`;
+    await sql`delete from supplier_contract_prices where restaurant_id = ${r} and note = ${TAG}`;
+    await sql`delete from price_alert_thresholds where restaurant_id = ${r} and category like ${`${TAG}%`}`;
     if (ids.branch) await sql`delete from restaurants where id = ${ids.branch}`;
     if (ids.billing) {
       await sql`update restaurants set billing_account_id = null where billing_account_id = ${ids.billing}`;
@@ -156,7 +176,7 @@ test.afterAll(async () => {
   }
 });
 
-/** Runs in the page: what is too wide, and unless only that is asked, what is too small to press and the rows as they are read. */
+/** Runs in the page: what is too wide, and unless only that is asked, what is too small to press, what is too bold, and the rows as they are read. */
 function readScreen(onlyWidths = false) {
   const main = document.querySelector('main') ?? document.body;
   const shown = (el: Element) => {
@@ -175,7 +195,7 @@ function readScreen(onlyWidths = false) {
   });
   const doc = document.documentElement;
   const sideways = doc.scrollWidth - doc.clientWidth;
-  if (onlyWidths) return { wide, sideways, small: [], empty: 0, rows: [] };
+  if (onlyWidths) return { wide, sideways, small: [], bold: [], empty: 0, rows: [] };
 
   const SEL =
     'a[href], button, summary, select, textarea, input:not([type=hidden]):not([type=file]), [role=button], [role=tab], [role=menuitem], [role=option], [role=switch], [role=radio], [role=checkbox]';
@@ -211,6 +231,18 @@ function readScreen(onlyWidths = false) {
   });
   window.scrollTo({ top: 0, behavior: 'instant' });
 
+  const bold = [...main.querySelectorAll<HTMLElement>('[data-row-id]')].filter(shown).flatMap((row) => {
+    const name = row.matches('[data-row-card]') ? (row.querySelector('[data-card-open]') ?? row.querySelector(':scope > div > :first-child')) : null;
+    const found: string[] = [];
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const el = n.parentElement!;
+      const text = n.textContent!.trim();
+      if (text && Number(getComputedStyle(el).fontWeight) >= 600 && !name?.contains(el) && shown(el)) found.push(text);
+    }
+    return found;
+  });
+
   const end = Math.ceil(main.getBoundingClientRect().bottom + window.scrollY);
   const empty = doc.scrollHeight - Math.max(window.innerHeight, end);
   // What is seen of a row, without what only a screen reader hears.
@@ -218,7 +250,15 @@ function readScreen(onlyWidths = false) {
   seen.textContent = 'main .sr-only { display: none !important }';
   const rows = [...main.querySelectorAll<HTMLElement>('[data-row-id]')].filter(shown).map((el) => ({ id: el.dataset.rowId!, text: words(el) }));
   seen.remove();
-  return { wide, sideways, small, empty, rows };
+  return { wide, sideways, small, bold: [...new Set(bold)].slice(0, 6), empty, rows };
+}
+
+/** A phone starts a long list of names with its first rows: open the rest, as a person does. */
+async function openTheRest(page: Page) {
+  const next = page.locator('[data-first-more]');
+  if ((await next.count()) === 0 || (await next.isVisible())) return;
+  await page.getByRole('button', { name: 'טעינת עוד' }).click();
+  await expect(next).toBeVisible();
 }
 
 /** Every number of a row, as written: 14,659 · 0.5% · 28.12.2026 · −3. */
@@ -229,7 +269,7 @@ const figures = (text: string) =>
     .match(/\d[\d,.]*%?/g)
     ?.map((n) => n.replace(/[.,]$/, '')) ?? [];
 
-async function visit(page: Page, s: Screen) {
+async function visit(page: Page, s: Screen, whole = false) {
   await page.goto(s.path());
   await page.waitForLoadState('networkidle').catch(() => {});
   if (s.then) {
@@ -237,8 +277,11 @@ async function visit(page: Page, s: Screen) {
     await page.waitForLoadState('networkidle').catch(() => {});
   }
   await expect(page.locator('main h1').first()).toBeVisible();
+  if (whole) await openTheRest(page);
   return page.evaluate(readScreen, false);
 }
+
+const tooBold = (s: Screen, read: Awaited<ReturnType<typeof visit>>) => read.bold.map((x) => `${s.name} · bold in a row · ${x}`);
 
 async function open(browser: Browser, baseURL: string, device: typeof PHONE | typeof DESK): Promise<Page> {
   const ctx = await browser.newContext({ baseURL, storageState: OWNER_STATE, ...device });
@@ -253,7 +296,7 @@ for (const [device, size] of [
   ['phone', PHONE],
   ['tablet', TABLET],
 ] as const) {
-  test(`${device}: every table fits its box and every target has 44 px`, async ({ browser, baseURL }) => {
+  test(`${device}: every table fits its box, every target has 44 px and no row is bold`, async ({ browser, baseURL }) => {
     test.setTimeout(420_000);
     const page = await open(browser, baseURL!, size);
     const wrong: string[] = [];
@@ -261,6 +304,7 @@ for (const [device, size] of [
       await test.step(s.name, async () => {
         const read = await visit(page, s);
         wrong.push(...read.wide.map((x) => `${s.name} · wider than its box · ${x}`), ...read.small.map((x) => `${s.name} · small target · ${x}`));
+        if (device === 'phone' || !KNOWN_BOLD.includes(s.name)) wrong.push(...tooBold(s, read));
         if (read.sideways > 0) wrong.push(`${s.name} · the page scrolls sideways by ${read.sideways} px`);
         if (read.empty > 1) wrong.push(`${s.name} · ${read.empty} px of nothing below the content`);
         if (device === 'phone') return;
@@ -312,7 +356,8 @@ test('a phone has the rows of the desk: the same ones, in the same order, with e
   const wrong: string[] = [];
   for (const s of SCREENS.filter((x) => x.rows)) {
     await test.step(s.name, async () => {
-      const [table, cards] = [await visit(desk, s), await visit(phone, s)];
+      const [table, cards] = [await visit(desk, s), await visit(phone, s, true)];
+      if (!KNOWN_BOLD.includes(s.name)) wrong.push(...tooBold(s, table));
       const order = (read: typeof table) => read.rows.map((r) => r.id).join(', ');
       if (table.rows.length === 0) wrong.push(`${s.name} · no rows at a desk`);
       if (order(cards) !== order(table)) {
@@ -332,4 +377,63 @@ test('a phone has the rows of the desk: the same ones, in the same order, with e
   expect(wrong).toEqual([]);
   await desk.context().close();
   await phone.context().close();
+});
+
+test('a long list of names starts with ten rows on a phone, and nothing in it is out of reach', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const phone = await open(browser, baseURL!, PHONE);
+  const desk = await open(browser, baseURL!, DESK);
+  for (const list of [
+    { path: '/dashboard/catalog', rows: '[data-mobile-cards] > li', atADesk: 'tbody tr[data-row-id]', says: /\d\+? פריטים, לפי א״ב/ },
+    { path: '/dashboard/products', rows: 'main li:has(input)', atADesk: 'main li:has(input)', says: /\d מוצרים, לפי א״ב/ },
+  ])
+    await test.step(list.path, async () => {
+      const rows = phone.locator(list.rows);
+      const shown = rows.filter({ visible: true });
+      const more = phone.getByRole('button', { name: 'טעינת עוד' });
+      await phone.goto(list.path);
+      await expect(shown).toHaveCount(10);
+      await expect(more).toHaveCount(1);
+      await expect(phone.getByText(list.says)).toBeVisible();
+      const all = await rows.count();
+      expect(all, 'the rows that wait').toBeGreaterThan(15);
+
+      // A desk has them all, and so has a sheet of paper, also from a phone.
+      await desk.goto(list.path);
+      await expect(desk.locator(list.atADesk).filter({ visible: true })).toHaveCount(all);
+      await expect(desk.getByText(list.says)).toBeHidden();
+      await phone.emulateMedia({ media: 'print' });
+      await expect(shown).toHaveCount(all);
+      await phone.emulateMedia({ media: 'screen' });
+      await expect(shown).toHaveCount(10);
+
+      // A search looks at the whole list, not at what is shown of it.
+      const name = (await rows.last().locator('[lang=he]').first().textContent())!.trim();
+      const search = phone.locator('main').getByLabel('חיפוש', { exact: true });
+      await expect(async () => {
+        await search.fill(name);
+        await expect(shown.filter({ hasText: name }).first()).toBeVisible({ timeout: 5_000 });
+        await expect(shown).not.toHaveCount(10, { timeout: 5_000 });
+      }).toPass();
+      await search.fill('');
+      await expect(shown).toHaveCount(10);
+
+      // One press opens the rest where the button stood, and whoever works with keys goes on from there.
+      const before = await phone.evaluate(() => window.scrollY);
+      await more.click();
+      await expect(shown).toHaveCount(all);
+      await expect(rows.nth(10).locator(':focus')).toHaveCount(1);
+      expect(await phone.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(before);
+
+      // Back from a row finds the list open, at that row.
+      const row = rows.nth(all - 6);
+      await row.scrollIntoViewIfNeeded();
+      await row.getByRole('link').first().click();
+      await expect(phone).toHaveURL(/\/dashboard\/products\/[0-9a-f-]{36}/);
+      await phone.goBack();
+      await expect(shown).toHaveCount(all);
+      await expect(row).toBeInViewport();
+    });
+  await phone.context().close();
+  await desk.context().close();
 });

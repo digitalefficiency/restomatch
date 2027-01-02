@@ -65,6 +65,15 @@ describe('600 is for titles and totals', () => {
     expect(heavy(cardsOf(out))).toEqual(['תנובה']);
   });
 
+  it('what can be done with a row: a button is at 500, in the table and on the card', () => {
+    const rowActions = () => [{ id: 'fix', label: 'תיקון כמות', onRun: () => undefined }];
+    const out = html(h(DataTable, { id: 't', caption: 'סניפים', rows: branches, columns: columns.map(({ cell, ...c }) => ({ ...c, cell })), rowKey: (b: Branch) => b.id, rowActions }));
+    expect(bodyOf(out)).toContain('תיקון כמות');
+    expect(cardsOf(out)).toContain('תיקון כמות');
+    expect(heavy(bodyOf(out))).toEqual([]);
+    expect(heavy(cardsOf(out))).toEqual(['סניף הנמל', 'סניף חדש']);
+  });
+
   const month = {
     month: '2026-12', from: '', to: '', current: false,
     notes: { count: 3, agorot: 120_000 },

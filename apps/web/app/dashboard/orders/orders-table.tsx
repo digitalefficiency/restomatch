@@ -299,7 +299,7 @@ export function OrdersTable({
                   href={reorderHref(o)}
                   data-testid="card-reorder"
                   aria-label={t('list.reorderAria', { supplier: supplier(o) })}
-                  className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-semibold text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="-my-3 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg font-medium text-primary underline-offset-4 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Repeat className="h-4 w-4" aria-hidden="true" /> {t('list.reorder')}
                 </Link>

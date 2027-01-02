@@ -100,6 +100,23 @@ export function MobileCardList<Row>({
       return value === null ? [] : [{ id: c.id, name: c.mobileHeader ?? c.header, value }];
     });
 
+  /** The only action of a row is quiet, as at a desk, and stands in the card's last line. Two or more are buttons of their own. */
+  const act = (a: RowAction, only: boolean) => (
+    <button
+      key={a.id}
+      type="button"
+      onClick={a.onRun}
+      className={cn(
+        only ? 'h-11 rounded-lg px-2.5 font-medium' : 'h-12 min-w-[calc(50%-0.25rem)] flex-1 rounded-lg border px-3 text-base font-medium',
+        FOCUS,
+        a.tone === 'danger' ? 'text-danger' : 'text-primary',
+        !only && (a.tone === 'danger' ? 'border-danger/40' : 'border-primary/40'),
+      )}
+    >
+      {a.label}
+    </button>
+  );
+
   return (
     <ul aria-label={caption} className="space-y-2" data-mobile-cards="">
       {rows.map((row) => {
@@ -123,26 +140,8 @@ export function MobileCardList<Row>({
               rest.filter((c) => !isNumber(c)),
               row,
             )}
-            actions={
-              actions.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {actions.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={a.onRun}
-                      className={cn(
-                        'h-12 min-w-[calc(50%-0.25rem)] flex-1 rounded-lg border px-3 text-base font-semibold',
-                        FOCUS,
-                        a.tone === 'danger' ? 'border-danger/40 text-danger' : 'border-primary/40 text-primary',
-                      )}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null
-            }
+            lineEnd={actions.length === 1 ? act(actions[0]!, true) : undefined}
+            actions={actions.length > 1 ? <div className="relative mt-3 flex flex-wrap gap-2">{actions.map((a) => act(a, false))}</div> : undefined}
           />
         );
       })}

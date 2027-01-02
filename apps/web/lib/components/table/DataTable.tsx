@@ -627,7 +627,7 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
                       disabled={batchMode}
                       onClick={a.onRun}
                       className={cn(
-                        'h-7 rounded-lg px-2.5 text-sm font-semibold disabled:opacity-40 [@media(pointer:coarse)]:h-11',
+                        'h-7 rounded-lg px-2.5 text-sm font-medium disabled:opacity-40 [@media(pointer:coarse)]:h-11',
                         FOCUS,
                         a.tone === 'danger' ? 'text-danger hover:bg-danger/[0.08]' : 'text-primary hover:bg-primary/[0.08]',
                       )}
