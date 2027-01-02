@@ -46,6 +46,11 @@ describe('isPublicPath (middleware allowlist)', () => {
     expect(isPublicPath('/dashboard/inbox')).toBe(false);
   });
 
+  it('WA-00: only the owner-trial webhook is public under /api/whatsapp', () => {
+    expect(isPublicPath('/api/whatsapp/pilot')).toBe(true);
+    for (const p of ['/api/whatsapp', '/api/whatsapp/agent', '/api/whatsapp/pilots']) expect(isPublicPath(p)).toBe(false);
+  });
+
   it('the free leak check (page + its API) is public; look-alike paths are not', () => {
     for (const p of ['/leak-check', '/leak-check/result', '/leak-check/claim', '/api/leak-check/submit']) {
       expect(isPublicPath(p)).toBe(true);

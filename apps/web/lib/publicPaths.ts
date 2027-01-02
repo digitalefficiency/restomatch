@@ -48,6 +48,7 @@ export const PUBLIC_PREFIX_PATHS = [
   // the provider HMAC, rate-limits, caps sizes and resolves the tenant ONLY from a
   // hashed secret token — see packages/api/src/ingest/http.ts + ingest.attack.test.ts.
   '/api/ingest',
+  '/api/whatsapp/pilot', // WA-00 owner trial: signature-verified, 404 unless configured; WA-05ʰ removes it
   // Wave-1 supplier portal (flag `supplierConfirm`): token-scoped, rate-limited, no session.
   '/s',
   '/api/supplier-confirm',
