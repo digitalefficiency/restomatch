@@ -4,6 +4,7 @@ import type { Translator } from '@/lib/i18n/translate';
 import type { he as overviewHe } from '@/lib/i18n/messages/overview/he';
 import { taskRow } from '@/lib/components/notifications/rows';
 import type { Task } from '@/lib/components/notifications/model';
+import { withWhom } from '@/lib/invoices/words';
 import type { NeedDot, NeedRow } from './needs-you';
 
 /**
@@ -74,6 +75,30 @@ export interface NeedRows {
 }
 
 /**
+ * UI-13 · the gaps of the decision row with whom they are, in the approvals screen's words and order, the total first:
+ * "5 פערים: 2 אצלכם, 3 אצל הניהול", or "3 פערים אצלכם" when they are all in one place. A task that does not say whose
+ * they are has the count alone.
+ */
+function gapsWithWhom(gaps: string, d: NonNullable<Task['detail']>, locale: Locale): string {
+  const groups = (
+    [
+      [d.whoseMine, { role: 'owner', mine: true }],
+      [d.whoseOwner, { role: 'owner', mine: false }],
+      [d.whoseManager, { role: 'manager', mine: false }],
+      [d.whoseBookkeeper, { role: 'bookkeeper', mine: false }],
+    ] as const
+  )
+    .filter(([count]) => Number(count ?? 0) > 0)
+    .map(([count, gap]) => {
+      // A label inside a sentence: English starts it lower-case; Hebrew has no case.
+      const who = withWhom(gap, locale);
+      return { count: Number(count), who: who.charAt(0).toLowerCase() + who.slice(1) };
+    });
+  if (groups.length < 2) return [gaps, groups[0]?.who].filter(Boolean).join(' ');
+  return `${gaps}: ${groups.map((g) => `${formatNumber(g.count, locale)} ${g.who}`).join(', ')}`;
+}
+
+/**
  * Tasks → the card's rows, in the server's order, "mine" only. The task stays paired with its row
  * until the end (v2 B2), so a decision row can say how many of its gaps block a payment as the
  * solid pill — from `task.blocking`, inside its sub line — while `taskRow` and the bell keep their
@@ -95,7 +120,7 @@ export function needRowsOf(tasks: readonly Task[], { t, locale, sideMoney, basis
       const d = task.detail ?? {};
       // The count of gaps as an ICU plural on a number ("פער אחד" · "5 פערים"; taskRow and the bell
       // keep decide.sub), the review part as taskRow joins it; the blockers move into the pill.
-      out.sub = [t('needs.decideGaps', { count: Number(task.count ?? 0) }), Number(d.toReview) > 0 ? t('needs.decide.review', { count: n(d.toReview) }) : null]
+      out.sub = [gapsWithWhom(t('needs.decideGaps', { count: Number(task.count ?? 0) }), d, locale), Number(d.toReview) > 0 ? t('needs.decide.review', { count: n(d.toReview) }) : null]
         .filter(Boolean)
         .join(' · ');
       if (task.blocking > 0) out.pill = t('needs.blocking', { count: task.blocking });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Bell as BellIcon, X } from 'lucide-react';
 import { cn } from '@/lib/components/cn';
@@ -14,7 +14,8 @@ import { formatIls } from '@/lib/money';
 import { nav } from '@/lib/i18n/messages/nav';
 import { overview } from '@/lib/i18n/messages/overview';
 import { trpc } from '@/lib/trpc/client';
-import { cappedCount, readSeen, taskSig, unseenCount, writeSeen, type Task } from './model';
+import { decisionCounts } from './decision-counts';
+import { cappedCount, carrySeen, readSeen, taskSig, unseenCount, writeSeen, type Task } from './model';
 import { placeBellPanel } from './place';
 import { othersLine, taskRow, type TaskRow } from './rows';
 
@@ -39,13 +40,26 @@ export function Bell({ className, activity = false }: { className?: string; /** 
   const locale = useLocale();
   const desk = useMediaQuery('(min-width: 1024px)', true);
   const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const trigger = useRef<HTMLButtonElement>(null);
   const q = trpc.tasks.mine.useQuery(undefined, { staleTime: 30_000, refetchInterval: 120_000, refetchOnWindowFocus: true, retry: 1 });
   const tasks: Task[] = useMemo(() => q.data?.tasks ?? [], [q.data]);
   const feed = trpc.activity.feed.useQuery({ limit: 8 }, { enabled: activity && open, staleTime: 30_000 });
 
   useEffect(() => setSeen(readSeen(storage())), []);
+  // UI-13: what moved by one's own decision is not news. Before the paint, so the dot never lights for a moment.
+  const landed = useRef<{ tasks: Task[]; at: number; own: number } | null>(null);
+  useLayoutEffect(() => {
+    const was = landed.current;
+    if (!q.data || was?.at === q.dataUpdatedAt) return;
+    const own = decisionCounts.own();
+    landed.current = { tasks, at: q.dataUpdatedAt, own };
+    if (!was || was.own === own) return;
+    const next = carrySeen(was.tasks, tasks, seen);
+    if (next === seen) return;
+    setSeen(next);
+    writeSeen(storage(), next);
+  }, [q.data, q.dataUpdatedAt, tasks, seen]);
   const unseen = unseenCount(tasks, seen);
 
   useEffect(() => {

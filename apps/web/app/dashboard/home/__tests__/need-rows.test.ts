@@ -60,6 +60,31 @@ describe('the dot says what the row means (v2 B3)', () => {
   });
 });
 
+describe('the decision row says with whom its gaps are, in the approvals screen’s words (UI-13)', () => {
+  const ten = createTranslator('en', overview);
+  const row = (count: number, detail: Task['detail'], locale: 'he' | 'en' = 'he') => {
+    const r = needRowsOf([task({ count, blocking: 0, detail })], { t: (locale === 'he' ? t : ten) as typeof t, locale, sideMoney: side, basis: BASIS }).rows[0]!;
+    return [r.label, r.sub];
+  };
+  it('the total first, then the viewer’s own, then each role’s', () => {
+    expect(row(5, { whoseMine: 2, whoseManager: 3 })).toEqual(['ממתין להחלטה', '5 פערים: 2 אצלכם, 3 אצל הניהול']);
+    expect(row(6, { whoseMine: 2, whoseManager: 3, whoseBookkeeper: 1, toReview: 1 })).toEqual([
+      'ממתין להחלטה',
+      '6 פערים: 2 אצלכם, 3 אצל הניהול, 1 אצל הנהלת החשבונות · 1 לבדיקה (ללא ₪)',
+    ]);
+    expect(row(5, { whoseMine: 2, whoseManager: 3 }, 'en')).toEqual(['Awaiting a decision', '5 gaps: 2 with you, 3 with management']);
+  });
+  it('all in one place: the count once, and "שלכם" only when they are the viewer’s own', () => {
+    expect(row(3, { whoseMine: 3 })).toEqual(['ממתין להחלטה שלכם', '3 פערים אצלכם']);
+    expect(row(1, { whoseMine: 1 })).toEqual(['ממתין להחלטה שלכם', 'פער אחד אצלכם']);
+    expect(row(3, { whoseManager: 3 })).toEqual(['ממתין להחלטה', '3 פערים אצל הניהול']);
+    expect(row(1, { whoseMine: 1 }, 'en')).toEqual(['Awaiting your decision', '1 gap with you']);
+  });
+  it('a task that does not say whose they are reads as before', () => {
+    expect(row(5, {})).toEqual(['ממתין להחלטה שלכם', '5 פערים']);
+  });
+});
+
 describe('the decision row: the blockers become the solid pill inside its sub line (v2 B2)', () => {
   it('sub = the gaps and the review part, pill = the blockers (an ICU plural on a number)', () => {
     const [row] = rowsOf([decision]).rows;
@@ -79,7 +104,7 @@ describe('the decision row: the blockers become the solid pill inside its sub li
     expect(rowsOf([task({ count: 1, blocking: 1, detail: { toReview: 1 } })]).rows[0]!.sub).toBe('פער אחד · 1 לבדיקה (ללא ₪)');
     expect(rowsOf([task({ count: 2, blocking: 0, detail: {} })]).rows[0]!.sub).toBe('2 פערים');
     const en = (count: number) => needRowsOf([task({ count, blocking: 0, detail: {} })], { t: createTranslator('en', overview), locale: 'en', sideMoney: side, basis: BASIS }).rows[0]!.sub;
-    expect([en(1), en(3)]).toEqual(['1 discrepancy', '3 discrepancies']);
+    expect([en(1), en(3)]).toEqual(['1 gap', '3 gaps']);
   });
   it('the figures are the task’s own, untouched; formatted counts keep their separators', () => {
     const [row] = rowsOf([task({ count: 1234, ilsAgorot: 123_456_78 })]).rows;

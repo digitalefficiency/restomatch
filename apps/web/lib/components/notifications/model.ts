@@ -98,3 +98,25 @@ export function writeSeen(storage: StorageLike | null | undefined, sigs: Iterabl
 export function unseenCount(tasks: readonly Pick<Task, 'entityId' | 'count' | 'ilsAgorot' | 'scope'>[], seen: ReadonlySet<string>): number {
   return tasks.filter((t) => t.scope === 'mine' && !seen.has(taskSig(t))).length;
 }
+
+/** What one's own decision may move: the gaps, the credit requests it adds, the invoices it frees for payment. */
+const MOVED_BY_DECISION: ReadonlySet<Task['type']> = new Set<Task['type']>(['decision', 'claim_to_send', 'payment_due']);
+
+/**
+ * UI-13 · one's own decision is not news. A task it moved stays seen if it was seen, and a task it made (the first
+ * request to send, an invoice free for payment) is not announced to the person who made it. An undo brings back a task
+ * as it was before the decision: seen or not. Everything else stays news. Gives `seen` itself back when nothing changes.
+ */
+export function carrySeen(
+  before: readonly Pick<Task, 'type' | 'entityId' | 'count' | 'ilsAgorot' | 'scope'>[],
+  after: readonly Pick<Task, 'type' | 'entityId' | 'count' | 'ilsAgorot' | 'scope'>[],
+  seen: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const was = new Map(before.filter((t) => t.scope === 'mine').map((t) => [t.entityId, t] as const));
+  const carried = after.filter((t) => {
+    if (t.scope !== 'mine' || !MOVED_BY_DECISION.has(t.type) || seen.has(taskSig(t))) return false;
+    const old = was.get(t.entityId);
+    return old ? seen.has(taskSig(old)) : t.type !== 'decision';
+  });
+  return carried.length === 0 ? seen : new Set([...seen, ...carried.map(taskSig)]);
+}

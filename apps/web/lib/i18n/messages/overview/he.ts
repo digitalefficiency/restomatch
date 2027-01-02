@@ -131,6 +131,8 @@ export const he = {
     basisMixed: 'לפי בסיס המע״מ של כל בקשה',
     decide: {
       label: 'ממתין להחלטה שלכם',
+      /** Some of the gaps are with another role, and the viewer may decide them too. */
+      labelAny: 'ממתין להחלטה',
       sub: '{count, plural, one {פער אחד} other {# פערים}}',
       subBlocking: '{count, plural, one {פער אחד} other {# פערים}} · {blocking, plural, one {# חוסם תשלום} other {# חוסמים תשלום}}',
       verb: 'להחלטה',

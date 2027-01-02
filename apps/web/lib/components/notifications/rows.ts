@@ -69,7 +69,8 @@ export function taskRow(task: Task, t: T, locale: Locale, sideMoney: (agorot: nu
     case 'decision':
       return {
         ...base,
-        label: t('needs.decide.label'),
+        // UI-13: "שלכם" only while none of them is with another role (the approvals screen's groups).
+        label: t(d.whoseOwner || d.whoseManager || d.whoseBookkeeper ? 'needs.decide.labelAny' : 'needs.decide.label'),
         countText: task.ilsAgorot === null ? n(task.count) : null,
         blocking: task.blocking,
         sub: join(

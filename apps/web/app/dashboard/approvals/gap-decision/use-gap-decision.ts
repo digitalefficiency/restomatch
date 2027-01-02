@@ -12,6 +12,7 @@
  * one live view, `host.ts`), and the row handed by the host.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { decisionCounts } from '@/lib/components/notifications/decision-counts';
 import { trpc } from '@/lib/trpc/client';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
@@ -22,7 +23,10 @@ import { gapDecisionStore, type GapStore, type MountRef } from './store';
 import type { GapCallbacks } from './types';
 import { gapViewOf, messageViewOf, type GapDecision, type GapMessage } from './view';
 
-/** The five procedures a decision of one gap and its undo call, as the desk calls them (useMutation().mutateAsync). */
+/**
+ * The five procedures a decision of one gap and its undo call, as the desk calls them (useMutation().mutateAsync). Each
+ * is told to the numbers that count gaps (UI-13: the menu, the bell, the branch's row), which are read again after it.
+ */
 export function useDecisionTransport(): DecisionTransport {
   const approve = trpc.approvals.approve.useMutation();
   const reject = trpc.approvals.reject.useMutation();
@@ -35,7 +39,13 @@ export function useDecisionTransport(): DecisionTransport {
   const o = reopen.mutateAsync;
   const m = reopenMany.mutateAsync;
   return useMemo(
-    () => ({ approve: (i) => a(i), reject: (i) => r(i), escalate: (i) => e(i), reopen: (i) => o(i), reopenMany: (i) => m(i) }),
+    () => ({
+      approve: (i) => decisionCounts.track(a(i)),
+      reject: (i) => decisionCounts.track(r(i)),
+      escalate: (i) => decisionCounts.track(e(i)),
+      reopen: (i) => decisionCounts.track(o(i)),
+      reopenMany: (i) => decisionCounts.track(m(i)),
+    }),
     [a, r, e, o, m],
   );
 }

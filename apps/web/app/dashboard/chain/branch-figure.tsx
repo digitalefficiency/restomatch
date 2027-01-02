@@ -17,7 +17,7 @@ const AGAIN_MS = 120_000;
 
 /**
  * UI-13 · the figure of the branch one works in, in the approvals strip ("5 להחלטה · ₪296"). The server's on the first
- * paint; then it is read again after every decision and undo (`refreshDecisionCounts`), so it never counts a gap that
+ * paint; then it is read again after every decision and undo (`decisionCounts`), so it never counts a gap that
  * was just decided. The words and the count are the strip's own.
  */
 export function ActiveBranchFigure({ restaurantId, initial }: { restaurantId: string; initial: BranchFigures }) {

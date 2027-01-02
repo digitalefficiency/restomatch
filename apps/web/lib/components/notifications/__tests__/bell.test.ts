@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeAria, cappedCount, readSeen, taskSig, toRouteBadges, unseenCount, writeSeen } from '../model';
+import { badgeAria, cappedCount, carrySeen, readSeen, taskSig, toRouteBadges, unseenCount, writeSeen, type Task } from '../model';
 
 const words = { items: (c: string) => `${c} פריטים`, atRisk: (a: string) => `${a} בסיכון`, owed: (a: string) => `${a} זיכויים פתוחים`, unchecked: (a: string) => `${a} עוד לא נבדקו`, blocking: 'חוסם תשלום' };
 const t = (entityId: string, count = 1, ilsAgorot: number | null = 100, scope: 'mine' | 'others' = 'mine') => ({ entityId, count, ilsAgorot, scope });
@@ -23,6 +23,41 @@ describe('bell seen-state (W2-08 §5.4)', () => {
     const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
     writeSeen(s, ['a:1:100']);
     expect([...readSeen(s)]).toEqual(['a:1:100']);
+  });
+});
+
+describe('one’s own decision is not news (UI-13)', () => {
+  const task = (type: Task['type'], entityId: string, count: number, ilsAgorot: number | null = count * 100, scope: 'mine' | 'others' = 'mine') => ({ type, entityId, count, ilsAgorot, scope });
+  const gaps = (n: number) => task('decision', 'decision:mine', n);
+  const toSend = (n: number) => task('claim_to_send', 'claims:unsent', n);
+  const late = (n: number) => task('credit_to_match', 'claims:waiting', n);
+  const seenOf = (...tasks: Parameters<typeof taskSig>[0][]) => new Set(tasks.map(taskSig));
+
+  it('what was seen stays seen after the decision moved it, and after its undo', () => {
+    const seen = carrySeen([gaps(5), toSend(57)], [gaps(4), toSend(58)], seenOf(gaps(5), toSend(57)));
+    expect(unseenCount([gaps(4), toSend(58)], seen)).toBe(0);
+    expect(unseenCount([gaps(5), toSend(57)], carrySeen([gaps(4), toSend(58)], [gaps(5), toSend(57)], seen))).toBe(0);
+  });
+
+  it('what was not seen stays unseen: a decision does not read the list for you', () => {
+    const none = new Set<string>();
+    expect(carrySeen([gaps(5), toSend(57)], [gaps(4), toSend(58)], none)).toBe(none);
+  });
+
+  it('the last gap is decided: the bell counts one less, and the request it made is not announced to its maker', () => {
+    const before = [gaps(1)];
+    const after = [toSend(1)];
+    const seen = carrySeen(before, after, new Set());
+    expect(unseenCount(before, new Set())).toBe(1);
+    expect(unseenCount(after, seen)).toBe(0);
+    expect(unseenCount(before, carrySeen(after, before, seen)), 'the undo brings the gap back as it was').toBe(1);
+  });
+
+  it('what came meanwhile stays news, and so does what waits for others', () => {
+    const answer = task('supplier_disputed', 'claims:supplierCheck', 1, null);
+    const seen = carrySeen([gaps(2)], [gaps(1), late(1), answer], seenOf(gaps(2)));
+    expect(unseenCount([gaps(1), late(1), answer], seen)).toBe(2);
+    expect(carrySeen([], [task('decision', 'decision:owner', 3, 300, 'others')], new Set()).size).toBe(0);
   });
 });
 

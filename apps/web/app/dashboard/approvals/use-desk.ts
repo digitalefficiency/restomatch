@@ -6,6 +6,7 @@ import { trpc } from '@/lib/trpc/client';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { singleKeysEnabled } from '@/lib/prefs';
+import { decisionCounts } from '@/lib/components/notifications/decision-counts';
 import { useTableUrlState } from '@/lib/components/table/useTableUrlState';
 import { batchBasisBlock, decisionBlockOf, remainingAfter } from './desk-facts';
 import type { DeskJump } from '@/lib/components/desk/keys';
@@ -419,7 +420,7 @@ export function useDesk(input: DeskControllerInput): DeskController {
       );
     }
     const sentAt = Date.now();
-    decideMany.mutateAsync(decideManyInput(open, clientMutationId)).then(
+    decisionCounts.track(decideMany.mutateAsync(decideManyInput(open, clientMutationId))).then(
       () => {
         batchAttempt.current = null;
         const text = batchToastText(t, locale, open.length, sumAgorot);

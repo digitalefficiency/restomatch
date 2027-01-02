@@ -22,6 +22,22 @@ export interface QueueSummaryLike {
   toDecide: { count: number; amountIls: number };
   toReview: { count: number };
   others: { count: number; amountIls: number; byRole: { role: string; count: number; amountIls: number }[] };
+  /** The open gaps by whose they are, as the approvals screen groups them; `actCount`: those this person may decide. */
+  byRouting?: ReadonlyArray<{ role: string; mine: boolean; actCount: number }>;
+}
+
+/** The decision row's `detail` keys that say whose its gaps are: with the viewer, or with a role by its name. */
+export const WHOSE_KEYS = { mine: 'whoseMine', owner: 'whoseOwner', manager: 'whoseManager', bookkeeper: 'whoseBookkeeper' } as const;
+
+/**
+ * UI-13 · of the gaps this person may decide, how many are whose, in the approvals screen's groups ("2 אצלכם, 3 אצל
+ * הניהול"), so the home row says what that screen says. Nothing where the groups do not add up to the row's count (an
+ * old gap that was given to nobody is in a group and not in the count): half a split would say a wrong number.
+ */
+function whoseOf(s: QueueSummaryLike): Record<string, number> {
+  const groups = (s.byRouting ?? []).filter((g) => g.actCount > 0);
+  if (groups.reduce((n, g) => n + g.actCount, 0) !== s.count) return {};
+  return Object.fromEntries(groups.map((g) => [WHOSE_KEYS[g.mine ? 'mine' : (g.role as keyof typeof WHOSE_KEYS)], g.actCount]));
 }
 
 /**
@@ -76,6 +92,7 @@ export function decisionTasks(s: QueueSummaryLike, today: string): Task[] {
         toReview: s.toReview.count,
         duplicateAgorot: toAgorot(s.duplicateIls),
         vatAgorot: toAgorot(s.vatIls),
+        ...whoseOf(s),
       },
     });
   }
