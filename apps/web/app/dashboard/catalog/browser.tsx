@@ -501,11 +501,11 @@ export function CatalogBrowser({
                 return (
                   <tr key={it.id} className="border-b border-line/60 last:border-0 hover:bg-surface-2/60">
                     {!locked && (
-                      <td className="px-4 py-3 text-muted">
+                      <td className="min-w-28 px-4 py-3 text-muted [overflow-wrap:anywhere]">
                         {displayName(it.supplierName, it.supplierNameEn, locale).primary}
                       </td>
                     )}
-                    <td className="px-4 py-3">
+                    <td className="min-w-32 px-4 py-3">
                       {editing ? (
                         <>
                           <Input
@@ -781,7 +781,8 @@ function MobileCards({
               oneName && locked ? undefined : (
                 <>
                   {oneName ? null : (
-                    <div className={cn('w-full', dim)}>
+                    // A long name ends before the "⋯", so the two never share a touch.
+                    <div className={cn('w-full', canEdit && 'pe-9', dim)}>
                       <ItemProduct item={it} />
                     </div>
                   )}

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { cn } from '../cn';
+import { cn, cnMerge } from '../cn';
 import { NUM_ALIGN, isCellState } from './align';
 import { CellStateView } from './cells';
 import { BesideName, CardList, RowCard, type CardFact, type RowCardProps } from './RowCard';
@@ -127,7 +127,7 @@ export function PlainTable<Row>({
       <Name
         key={name.id}
         scope={nameIsHeader ? 'row' : undefined}
-        className={cn(sides(name), pad, edge, 'sticky start-0 z-10 min-w-[8rem] bg-inherit text-start font-medium text-ink [overflow-wrap:anywhere]', name.width)}
+        className={cnMerge(sides(name), pad, edge, 'sticky start-0 z-10 min-w-[8rem] bg-inherit text-start font-medium text-ink [overflow-wrap:anywhere]', name.width)}
       >
         {to !== undefined ? (
           <Link href={to} scroll={scroll} data-row-link={none(small) && facts === null ? '' : 'inline'} className={cn('hover:text-primary', align === 'top' && 'items-start')}>

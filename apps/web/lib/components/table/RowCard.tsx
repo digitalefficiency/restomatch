@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
-import { cn } from '../cn';
+import { cn, cnMerge } from '../cn';
 
 /** One value of a row with its name: a card has no header line to name it. */
 export interface CardFact {
@@ -98,8 +98,9 @@ export function RowCard({
 }: RowCardProps) {
   const name = <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>;
   const nameClass = 'min-w-0 flex-[1_1_9rem] text-start text-base font-semibold text-ink';
-  // 44 px to press in the room of one line of text: the margin gives the rest back. `after` carries it over the whole card.
-  const press = cn(nameClass, '-my-2.5 flex min-h-11 items-center py-2.5', reach === 'card' && 'after:absolute after:inset-0');
+  // 44 px to press in the room of one line of text: the margin gives the rest back. `after` carries it over the whole card;
+  // without it the name lies above the text that follows, so the 44 px stay its own.
+  const press = cn(nameClass, '-my-2.5 flex min-h-11 items-center py-2.5', reach === 'card' ? 'after:absolute after:inset-0' : 'relative');
   const facts = (
     <>
       {/* A long name wraps; a long state goes to the next line when the name has less than 9rem left. */}
@@ -146,7 +147,7 @@ export function RowCard({
     </>
   );
   return (
-    <li {...rest} data-row-card="" className={cn('relative rounded-card border border-line-rule bg-surface p-4 text-sm shadow-e1', className)}>
+    <li {...rest} data-row-card="" className={cnMerge('relative rounded-card border border-line-rule bg-surface p-4 text-sm shadow-e1', className)}>
       {/* Details that opened inside the card are read: a touch on them does not close them again. */}
       {expanded === undefined ? facts : <div className="relative">{facts}</div>}
       {children}
