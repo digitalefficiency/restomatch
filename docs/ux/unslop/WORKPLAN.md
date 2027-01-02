@@ -6,13 +6,36 @@ builds what, in which files, and what to watch. `packages.json` is the same part
 
 ## Where it stands
 
-**1 January 2027, 12:45 UTC: every package except `UNSLOP-10` is in `main`** (`08cc7569`), through #422, which the owner had
-merged at 12:36 UTC together with the invoice area. Compared line by line: of the 10,251 different lines that #420 added, 21
-read differently in `main`, and #422 or the invoice area changed each of them on purpose. The live site follows when the
-owner uploads. New work starts from `main`.
+**2 January 2027, 12:15 UTC. `main` is `d0c8d387`.** It holds every package except `UNSLOP-10` since 1 January (#422), and
+since today the joined request #435 and #433, #436, #440, #441, #412, #442. Compared line by line with what the owner approved:
+of the 10,251 different lines that #420 added, 143 in 41 files read differently, and a later package changed each of them on
+purpose (leak screens, monthly report, credit desk, exports, messages). Nothing approved was lost. The live site follows when
+the owner uploads. New work starts from `main`.
 
-**The browser job of that `main`** (job 164553419652, compared by name on 2 January): 1,100 passed and 3 failed. The old
-`main` had 627 and 61. None of the three comes from this batch:
+What is left, in this order:
+
+1. **The demo's approvals page (the rest of item 1): being built** by `UNSLOP-02` on `claude/unslop-02-demo`, from `d0c8d387`,
+   in a small draft pull request of its own. It shows the product's rows of today (`approvals/who-decides.ts`), not those of the
+   picture in the report: since 1 January an invoice without an order is two rows, and a consolidated invoice has its own.
+2. **The four product pictures (item 5) and the videos (item 2): after the five design branches** `claude/ui-1-small-repairs`,
+   `claude/ui-2-dates-fields`, `claude/ui-3-tables-touch`, `claude/ui-4-tabs-page-head` and `claude/ui-5-loading-dishes-empty`.
+   They change the decision bar, the tabs, the page heads and the number cards, so a picture taken before them would be old at
+   once. Each video needs the owner's approval.
+3. **A reading round over the newest texts**, after the same five: the money screens, the letters, the month close and the
+   exports of #435, and the sentences of #442 about goods that did not come. Proposals only, and the owner sees them first.
+4. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`. Tried on
+   `d0c8d387`: no conflict, the patch applies, and the new case in `consent-clearance.spec.ts` gets the switch of #415 from
+   the file's `beforeEach`.
+5. **The price list and five sentences on the public site:** the session that coordinates all batches has asked the owner.
+   Nobody changes those lines before the answer.
+6. **The list "Found on the way"**, each line only with a yes of its own.
+
+**Taps that are not caught** are no longer a matter of this batch. The owner approved the repair on 2 January in the chat of the
+coordinating session, and it is in #443 together with Next 15.5.31. `lost-taps.patch` stays here as a record; nobody builds
+it a second time.
+
+**The browser job of `08cc7569`** (job 164553419652, compared by name): 1,100 passed and 3 failed. The old `main` had 627 and 61.
+None of the three comes from this batch:
 
 - `DS3-06.spec.ts:534` (the first screen of the settings "rules" has 156 words, the limit is 149) and `W1-01.spec.ts:358`
   (the picture of the internal lab page has another height) were on the old `main`'s list too;
@@ -21,20 +44,6 @@ owner uploads. New work starts from `main`.
 
 Three more passed on the second try: `W1-01.spec.ts:277` (the server refused the connection), `W3-01.spec.ts:100` (the page
 took more than 60 seconds) and `W1-05.spec.ts:432` (a contrast measured once on the receipt; 12 of 12 on the finished build).
-The job of #422 itself ended red because its machine was lost in the middle: until then 709 passed and one known test failed.
-
-What is left, in this order:
-
-1. **Taps that are not caught** (last part of this file): `lost-taps.patch` applies on `main` and waits for the owner's yes.
-   Counted again on `08cc7569` on 2 January: the fault is there, and the patch takes it away.
-   If the library update #432 (Next 15.5.31) comes first, the patch fits that version too: give the file the new name and
-   change its entry in `package.json`.
-2. **The demo's approvals page, the four product pictures and the videos: after #435.** That request changes the approvals
-   page, the invoice screen and the leak screens once more, so a picture taken before it would be old at once.
-3. **`UNSLOP-10` (#415): after counsel's answer.** Then merge `main` into it and apply `with-invoices-cookies.patch`.
-4. **The price list and five sentences on the public site:** the session that coordinates all batches has asked the owner.
-   Nobody changes those lines before the answer.
-5. **The list "Found on the way"**, each line only with a yes of its own.
 
 ## The approval
 
@@ -96,7 +105,7 @@ artifact `29062b55-fea5-426a-860a-c18585b3d23b`, https://claude.ai/artifact/64pT
 finished or retakes a picture, run `page/pictures.py <folder>` and `page/build.py <folder>` (they read the pushed
 branches), look at the page, and republish it. The texts are in `page/build.py`.
 
-**After the invoices area is on `main`** (it is, since 1 January 2027; now these wait for #435, see "Where it stands"):
+**After the invoices area is on `main`** (it is, since 1 January 2027; what of this is left is in "Where it stands"):
 - the new videos of item 2 and the four product pictures of item 5, which show those screens;
 - the demo's approvals page of item 1, which reuses the words of the card "מי מחליט על מה" (#399);
 - the queue row of item 21, in `apps/web/app/dashboard/approvals/`: the `INV-04` session took it into its own
@@ -596,7 +605,10 @@ Nobody builds these without a new yes from the owner. The lead puts them in the 
 
 Not in this list any more, because they are repaired and in `main` since 1 January: eight sentences on the money screens
 that said something untrue (#422), the monthly report that compared one day with a whole month (#422), and a change of branch
-that was sometimes lost (#398).
+that was sometimes lost (#398). Since 2 January also these five, each looked at on a finished build of `d0c8d387`: the text of
+the cookie row under the side menu, the five tabs of "עלות מנה" that were printed over each other on a phone, the settings menu that
+marked "תצוגה" on the page "התראות", the filled green button on every invoice of `leaks/breakdown`, and "מוקד הבקרה של הכסף" at the
+foot of the monthly PDF. The taps that are not caught: see "Where it stands".
 
 - The demo's invoice windows (detail, comparison, scan) are not announced as dialogs, do not hold the keyboard focus,
   and one Esc closes two of them (#409).
@@ -604,11 +616,8 @@ that was sometimes lost (#398).
 - In the receiving steps the small line above the title repeats it: "בדיקת משלוח" twice.
 - English says "gap" in about 190 places and "discrepancy" in about 60, and the new invoice area says "gap". The
   glossary still says "Discrepancy". The smallest correction is the glossary.
-- "מה מאחורי מספר הדליפה" (`leaks/breakdown`) has one filled green button at the top and one more on every invoice. The
-  rule is one on a screen.
 - `apps/web/lib/components/LeakHeatmap.tsx` and `owner.leakDrivers` (`packages/api/src/routers/owner.ts`, with
   `owner-drivers.test.ts`) have no screen left after #410.
-- The foot of the monthly PDF still carries "מוקד הבקרה של הכסף" (`packages/api/src/reports/monthly.ts:358`).
 - One check in `apps/worker/src/__tests__/approvalAlert.db.test.ts` looks for a gold line that no longer exists, so it
   can never fail. The new test of #408 covers the behaviour.
 - An order whose message failed now says "לא נשלחה" in amber in the orders list (item 12), but "דורש טיפול" does not
@@ -631,16 +640,13 @@ that was sometimes lost (#398).
 - On a phone a "·" is left alone at the end of a row where the next fact moved to a new line: under the title of the
   exports (`exports/summary.tsx`), before "צפייה בלבד" on the receiver's home (`home/receipt-view.tsx`), and on the
   contract cards after the supplier's name. The same on `main`.
-- On a phone the five tabs of "עלות מנה" are printed over each other. `globals.css:1060` gives every button on a touch
-  screen `min-width: 44px`, so buttons in a row that scrolls sideways shrink below their text instead of scrolling.
-  `shrink-0` on the tabs of `recipes/recipes-home.tsx` repairs it. It is the only such row left: `UNSLOP-05` replaced
-  the two on the orders list. Older than this work, and not in the report.
 - English only: the small labels over figures and some table headings are printed in spaced capitals ("DISHES ABOVE
   TARGET"): 65 lines of code on `main`, 34 after the join (`uppercase`). Hebrew has no capitals, so the report did not
   see it.
 - On the bookkeeper's home a button breaks into two lines, on a computer and on a phone, because the column of the amount
   sets its width: "לבקשה מהספק" in Hebrew, "Open pay run" and "Ask the supplier" in English. The same on `main`.
-- 61 browser tests fail on `main` behind a green check (see rule 9). A person should decide when the check may block.
+- 61 browser tests failed on the old `main` behind a green check, and 3 on `08cc7569` (see rule 9). A person should decide
+  when the check may block.
 - **Taps that are not caught: one cause, and one line repairs all of them.** In a production build a tap that stays on the same
   page and changes only its address (a tab, a filter, a month) is sometimes lost. The browser asks, the answer is there after
   0.2 seconds, and the page never shows it. After a lost tap another view of the same page opened only 3 times of 8, and
@@ -690,7 +696,7 @@ that was sometimes lost (#398).
   settings) lost none of 68 this time, on either build. The patch installs with a frozen lockfile, the guard test passes and
   so does the build.
 
-  It needs a yes of the owner. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
+  The owner said yes on 2 January, and the repair is in #443, renamed for Next 15.5.31. An update of Next inside 15.5 stops at `pnpm install` until the patch is renamed; 16.3.0 or
   newer no longer needs it.
 - A receiver who works on a computer reads "קבלת סחורה" in the side menu, the browser tab and the breadcrumb, and "קבלות"
   as the title of that page. On the phone the bar and the title agree. The name in the menu would have to follow the role.
@@ -698,10 +704,6 @@ that was sometimes lost (#398).
   readers of Arabic, Russian, Thai and Tigrinya for the new sentences of the receiver (#418).
 - In a dev server React sometimes warns that the closed sheets of the shell ("install the app", the outbox) got another
   generated id on the server. #398 gives them fixed ids (`ccbdee7e`). The tests of 06, 07 and 09 let only that one through.
-- In the product, on a computer, the text of the cookie row stands under the side menu: of the sentence only "ת. למדיניות
-  העוגיות" can be read, while both buttons are free. The row is as wide as the window, and the menu covers its first
-  247 px (`main`, 1440 px). On a phone it is whole. #415 takes the row away as long as nothing is measured, so it matters
-  only until then, and again on the day somebody switches measurement on.
 - In a month without a checked invoice the owner's home says "—" for the leak and the manager's home says "0 ₪". The same
   on `main`. "—" is the right one: nothing was checked yet.
 - `packages/api/src/__tests__/close.test.ts:155` takes the month from UTC and the product takes it from Israel, so the test
@@ -713,8 +715,6 @@ that was sometimes lost (#398).
   UTC text (`suppliers/vendor-columns.tsx:65`, `vendor-table.tsx:77` on `main`). The screen is right. One line repairs it.
 - The price list sells "התראות בוואטסאפ" (`marketing/he.ts:149`), while the monthly report tells every customer "ספק הוואטסאפ
   במצב בדיקה: שום הודעה לא יוצאת עד ההפעלה" (`reports/he.ts:95`). One of the two is wrong, and the owner knows which.
-- The settings menu marks "תצוגה" while "/dashboard/settings/notifications" is open: `activeSection` knows only the
-  automations page by its path (`settings/_index/sections.ts:349`).
 - **One unit test fails on the 2nd of every month**, on every branch and on `main`: `consolidated.attack.test.ts:190` (found by
   UNSLOP-06). Its own data gives note 9001 a later date than 9002 then; on the 1st the order is chance. #420 takes the repair,
   two dates in `beforeAll`. With the clock of node and Postgres on 2 January, every other unit test of the joined packages passes.
