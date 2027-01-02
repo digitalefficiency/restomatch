@@ -8,6 +8,7 @@ import { common } from '@/lib/i18n/messages/common';
 import { trpc } from '@/lib/trpc/client';
 import { isIosSafari } from '@/lib/pwa/install';
 import { currentSubscription, pushSupport, subscribeThisDevice, unsubscribeThisDevice, type PushEnv } from '@/lib/pwa/pushClient';
+import { SettingAnchor } from '../_components/ui';
 
 type Reason = 'noKey' | 'denied' | 'unsupported' | 'needsInstall' | 'failed';
 const CHANNELS = ['push', 'email', 'whatsapp'] as const;
@@ -89,7 +90,7 @@ export function NotificationsClient() {
   }
 
   return (
-    <>
+    <SettingAnchor id="notifications-list" className="flex flex-col gap-4">
       {!data.available ? (
         <p role="status" className="rounded-card border border-line bg-surface-2 p-4 text-body text-ink" data-testid="push-unavailable">
           {t('pwa.notify.unavailable')}
@@ -165,6 +166,6 @@ export function NotificationsClient() {
       >
         {t('pwa.notify.test')}
       </Button>
-    </>
+    </SettingAnchor>
   );
 }

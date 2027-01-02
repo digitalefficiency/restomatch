@@ -24,12 +24,21 @@ export function blurAction(text: string, shownValue: string, decimals: number): 
   return n === null ? { kind: 'reset' } : { kind: 'commit', n };
 }
 
+/** The slot of ₪ and of the unit, on either side of the digits. */
+const SIGN = 'min-w-3.5 shrink-0 text-center text-caption text-fg-secondary';
+/** The widest value the field makes room for, in characters ("100000000.00"). */
+const MAX_ROOM = 12;
+
 /**
  * The number field with steppers (DS3 SPEC §5 `.numf`): ONE frame holding "less", the value and
  * "more"; 36 px at the desk, 44 px on coarse pointers. It holds its limits and says them: the
  * steppers stop at the limits, a typed value is brought back inside them on blur, and the limits
  * are written under the field and linked to it ("בין 0 ל־20"). Typing accepts a decimal comma or
  * point, like every number field of the product (form/parse). The value posts as a number.
+ *
+ * Every field has one width, whatever it counts: ₪ stands before the digits and the unit after them,
+ * inside the frame, each in a slot that is there also when it is empty, so the digits stand in the
+ * middle. Only a value longer than the room (seven digits) widens its field, so it is never cut.
  */
 export function NumberField({
   value,
@@ -39,6 +48,7 @@ export function NumberField({
   step = 1,
   decimals = 0,
   unit,
+  currency = false,
   label,
   id: idProp,
   disabled = false,
@@ -55,6 +65,8 @@ export function NumberField({
   decimals?: number;
   /** The unit after the value ("%", "יח׳"). */
   unit?: string;
+  /** An amount of money: ₪ at the physical left of the digits, in both languages (DoD-4). */
+  currency?: boolean;
   /** Accessible name when no <Field> labels it. */
   label?: string;
   id?: string;
@@ -102,7 +114,10 @@ export function NumberField({
         >
           <Minus className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="inline-flex min-w-16 items-center justify-center gap-1 border-x border-line px-2">
+        <span className="inline-flex min-w-24 items-center border-x border-line px-1.5">
+          <span aria-hidden="true" data-currency={currency ? '' : undefined} className={SIGN}>
+            {currency ? '₪' : null}
+          </span>
           <input
             id={id}
             type="text"
@@ -131,13 +146,12 @@ export function NumberField({
                 if (n !== null) commit(n);
               }
             }}
-            className="num w-12 bg-transparent text-center text-body-sm font-medium text-fg outline-none [@media(pointer:coarse)]:text-body"
+            className="num w-0 grow bg-transparent text-center text-body-sm font-medium text-fg outline-none [@media(pointer:coarse)]:text-body"
+            style={{ minWidth: `${Math.min(text.length, MAX_ROOM)}ch` }}
           />
-          {unit ? (
-            <span aria-hidden="true" className="text-caption text-fg-secondary">
-              {unit}
-            </span>
-          ) : null}
+          <span aria-hidden="true" className={SIGN}>
+            {unit}
+          </span>
         </span>
         <button
           type="button"

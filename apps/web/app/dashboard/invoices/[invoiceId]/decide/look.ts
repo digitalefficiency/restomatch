@@ -1,7 +1,8 @@
 /**
  * INV-05 · how the desk's decision sits on the invoice screen. The buttons are the export's, markup untouched, in two
- * of its layouts ('card' and 'dock'); what a card, a phone's dock and a dialog's foot need on top is written here, from
- * the outside, by the export's own test ids. Whole strings: Tailwind reads the source.
+ * of its layouts ('card' and 'dock'); what a card and a dialog's foot need on top is written here, from the outside, by
+ * the export's own test ids. A phone's dock needs nothing: the export draws every pinned pair side by side. Whole
+ * strings: Tailwind reads the source.
  */
 
 /** A card's row: the pair, then at most one more thing (the pass-on, or the owner's note), wrapping. */
@@ -24,11 +25,6 @@ export const CARD_LEAVES_PAIR_TO_DOCK =
 
 /** 44 px targets in every window under 1024 px (a tablet too), where the export's card layout stops at a phone. */
 export const CARD_TOUCH = 'max-lg:[&_[data-testid=decide-escalate]]:min-h-11 max-lg:[&_[role=alert]_button]:min-h-11';
-
-/** The dock: the two buttons side by side, so the dock and the message above it leave the page in sight; one under the
- *  other when the amount does not let them, and the label in two lines when large text does not. */
-export const DOCK =
-  '[&_[data-testid=decide-pair]]:flex-row [&_[data-testid=decide-pair]]:flex-wrap [&_[data-testid=decide-pair]>button]:min-h-12 [&_[data-testid=decide-pair]>button]:w-auto [&_[data-testid=decide-pair]>button]:flex-auto [&_[data-testid=decide-pair]>button]:max-w-full [&_[data-testid=decide-pair]>button]:flex-wrap [&_[data-testid=decide-pair]>button]:px-2';
 
 /** The foot of the whole-screen dialog: a row at its end at a desk, the same two side by side on a phone. */
 export const DIALOG =

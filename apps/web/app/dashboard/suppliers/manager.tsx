@@ -20,6 +20,7 @@ import {
   ErrorNotice,
   Field,
   Input,
+  LinkButton,
   Select,
   Spinner,
   displayName,
@@ -227,6 +228,9 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
   );
 }
 
+/** Mail, WhatsApp and call in a card: words in its line of details, and 44 px under a finger. */
+const CONTACT = 'touch-target inline-flex items-center gap-1 underline-offset-2 hover:text-primary hover:underline';
+
 function SupplierRow({
   supplier,
   onToggleActive,
@@ -251,7 +255,8 @@ function SupplierRow({
   };
   return (
     <Card as="article" elevated className={supplier.active ? '' : 'opacity-70'}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* The buttons keep one corner in every card: what is known of the supplier wraps beside them (on a phone, above). */}
+      <div className="flex gap-3 max-sm:flex-col sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -268,12 +273,12 @@ function SupplierRow({
             {!supplier.active && <Badge tone="neutral">{t('manager.inactive')}</Badge>}
             {supplier.sourcePlatform && <Badge tone="info">{supplier.sourcePlatform}</Badge>}
           </div>
-          <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-subtle">
+          <p className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-subtle">
             {supplier.businessId && (
               <span className="tabular-nums">{t('manager.businessId', { id: supplier.businessId })}</span>
             )}
             {supplier.contactEmail && (
-              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className="underline-offset-2 hover:text-primary hover:underline">
+              <a href={`mailto:${supplier.contactEmail}`} dir="ltr" className={CONTACT}>
                 {supplier.contactEmail}
               </a>
             )}
@@ -283,14 +288,14 @@ function SupplierRow({
                   href={waLink(supplier.contactWhatsapp, '')}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline-offset-2 hover:text-primary hover:underline"
+                  className={CONTACT}
                 >
                   {t('form.whatsapp')}{' '}
                   <bdi dir="ltr" className="tabular-nums">
                     {supplier.contactWhatsapp}
                   </bdi>
                 </a>
-                <a href={telHref(supplier.contactWhatsapp)} className="underline-offset-2 hover:text-primary hover:underline">
+                <a href={telHref(supplier.contactWhatsapp)} className={CONTACT}>
                   {t('overview.call')}
                 </a>
               </span>
@@ -320,13 +325,14 @@ function SupplierRow({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Link
+          <LinkButton
             href={`/dashboard/suppliers/${supplier.id}`}
-            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink transition-all hover:border-primary/40 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+            variant="secondary"
+            size="sm"
+            icon={canEdit ? <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> : undefined}
           >
-            {canEdit ? <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> : null}{' '}
             {canEdit ? t('manager.edit') : t('manager.view')}
-          </Link>
+          </LinkButton>
           {canEdit ? (
             <Button variant="ghost" size="sm" loading={toggling} onClick={onToggleActive}>
               <Power className="h-3.5 w-3.5" aria-hidden="true" />

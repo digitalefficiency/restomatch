@@ -158,7 +158,7 @@ function OpenGap({ mount, gap, slot }: { mount: GapActionsProps; gap: QueueRow; 
     // Decided here, and still open in what the screen last read: the read failed. INV-01's way to the desk, as below.
     if (settled && d.state === null) return asWithoutDecision(mount);
     return (
-      <div {...root} className={cn('space-y-2', slot === 'dock' ? look.DOCK : look.DIALOG)}>
+      <div {...root} className={cn('space-y-2', slot === 'dialog' && look.DIALOG)}>
         {settled ? (
           <Result d={d} />
         ) : (
