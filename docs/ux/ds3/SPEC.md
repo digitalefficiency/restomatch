@@ -143,7 +143,7 @@ Motion appears only when it explains what changed: where something came from, wh
 | `--t-press` | 100 ms | A button, a key, a selected row. |
 | `--t-state` | 150 ms | A tick, a gap that changes, a keypad that closes. |
 | `--t-panel` | 240 ms | A calculation that opens, a toast that rises, a keypad that opens. |
-| `--t-explain` | 400 ms | A number that counts, a line that draws; once, on entry. |
+| `--t-explain` | 400 ms | A line that draws, a bar that fills; once, on entry. |
 | `--e-std` | `cubic-bezier(0.2, 0, 0.38, 0.9)` | Things that move within the screen. |
 | `--e-out` | `cubic-bezier(0, 0, 0.38, 0.9)` | Things that enter. |
 | `--e-exit` | `cubic-bezier(0.2, 0, 1, 0.9)` | Things that leave. |
@@ -155,12 +155,13 @@ it. Nothing else adds a duration or a curve. Rules:
 
 - What is done a hundred times a day does not move: a decision by key is instant; the same decision by pointer
   gets a short transition.
-- A number counts only when it changed: the leak counts once on entry, within 400 ms.
+- A money figure is final from the first frame: it never counts up and is never held back or hidden (owner decision
+  28.11). On entry only the pace line draws and the split bar fills, once.
 - The time left to undo is visible: a thin line in the toast shortens over ten seconds and pauses under the
   pointer or focus.
 - Nothing bounces or overshoots. The side menu has no count-up, no stagger and no bounce (sidebar spec); its
   collapse is labels out in 80 ms, then width in 160 ms; expanding is width in 200 ms with labels after 130 ms.
-- `prefers-reduced-motion: reduce`: everything appears in place, with no transitions and no counting.
+- `prefers-reduced-motion: reduce`: everything appears in place, with no transitions.
 - Keyframes in the reference, for orientation: `rm-fade`, `rm-grow`, `rm-draw`, `rm-tick`, `rm-pop`,
   `rm-press`, `rm-rise`, `rm-slide`, `rm-toast`, `rm-timer`, `rm-sheet-in`, `rm-sheet-out`, `rm-flash`,
   `rm-shim`.
@@ -202,7 +203,7 @@ Title "מה מחכה לך היום" with the date. Two columns at the desk.
 - **"הוחזר החודש"**: a calm green card with a tick and the amount in green.
 - The system note in the top bar ("העיבוד מתעכב, אין צורך לפעול") is neutral (T4).
 - On a phone: one column, the leak card first, the hero at 64 px.
-- Entry motion: the number counts to its value within 400 ms, the pace line draws, the bar fills; once.
+- Entry motion: the number is final from the first frame; the pace line draws and the bar fills within 400 ms, once.
 
 ### 10.2 Approvals desk (`#ex2`, `ex2.html`, script section "2 · the decisions desk")
 

@@ -107,6 +107,8 @@ export interface LeakHeroProps {
   pace?: React.ReactNode;
   /** Accessible name of the split's legend group ("הדליפה מתחלקת לשניים"). */
   splitAria?: string;
+  /** What last month came to (LastMonthLine): right under "—", in no other state. */
+  lastMonth?: React.ReactNode;
   /** What waits, in place (HeroNote rows): under "—" while nothing was checked, and in a clean month, which has no calculation. */
   pending?: React.ReactNode;
   /** Play the entry motion once (owner home, leak state with `amountIls`): `data-entry` + one hero-scoped <style>. */
@@ -192,6 +194,7 @@ export function LeakHero(p: LeakHeroProps) {
         </div>
         {leaked && p.pace ? <div className="mb-3 min-w-0 max-sm:max-w-md sm:ms-auto sm:max-w-64 sm:grow sm:basis-40">{p.pace}</div> : null}
       </div>
+      {unknown ? p.lastMonth : null}
 
       {told && (p.pct || p.pctLine || p.baseLine) ? (
         <p data-testid="leak-hero-pct" className="mt-1 text-body tabular-nums text-fg-secondary">

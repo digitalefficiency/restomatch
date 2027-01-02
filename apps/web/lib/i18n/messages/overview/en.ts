@@ -64,6 +64,12 @@ export const en: Shape<typeof he> = {
       hint: 'The leak is calculated once an invoice is matched to its order and goods receipt.',
       cta: 'Snap an invoice',
     },
+    lastMonth: {
+      leak: 'In {month}: {amount} before VAT.',
+      clean: 'In {month}: {clean}.',
+      canChange: 'It can still change until the {day}th.',
+      report: '{month} report',
+    },
     delta: {
       downBy: 'Down {amount}',
       upBy: 'Up {amount}',

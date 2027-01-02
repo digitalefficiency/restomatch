@@ -61,6 +61,8 @@ vi.mock('../data', () => ({
   loadHeroPair: vi.fn(async () => lab.hero),
   loadRecoveryFlags: vi.fn(async () => lab.flags),
   loadTrend: vi.fn(async () => lab.trend),
+  // Nothing was checked last month either: the line about it has its own test (last-month.server.test.ts).
+  loadLastMonth: vi.fn(async () => ({ hero: { ...lab.previous, leakIls: 0, matchedInvoiceCount: 0 }, close: null })),
 }));
 // The rows of "איך הגענו לסכום?" are read in the browser on the first open; closed, nothing is asked.
 const leakReportQuery = vi.hoisted(() => vi.fn(() => ({ data: undefined, isError: false, isFetching: false, refetch: async () => undefined })));
