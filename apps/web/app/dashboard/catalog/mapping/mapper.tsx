@@ -500,7 +500,7 @@ function MapRow({
                 <p className="py-1 text-sm text-subtle">{t('mapping.noMatches')}</p>
               ) : (
                 <div className="space-y-1.5">
-            {results.data.map      ((p) => {
+                  {results.data.map((p) => {
                     const name = displayName(p.canonicalName, p.nameEn, locale);
                     return (
                       <button
