@@ -240,6 +240,8 @@ function OverCard({ item, canManage }: { item: OverItem; canManage: boolean }) {
     }),
     product,
     billed: unitText(item.billedUnitPrice),
+    // A price locked here was never agreed with the supplier, so the draft does not say it was.
+    basis: t(item.locked ? 'queue.over.waOurs' : 'queue.over.waContract'),
     contract: unitText(item.contractUnitPrice),
   });
 

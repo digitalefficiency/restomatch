@@ -416,22 +416,20 @@ test.describe('phone 390 · manager · he', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
-  test('detail: an order is cancelled while its message still waits: the message is taken back, and nobody is asked to write to the supplier', async ({ page }) => {
+  /** An order that was sent by e-mail, its message in the state `row`, with the cancel dialog open. */
+  async function cancelDialog(page: Page, row: { status: string; lastError?: string }, run: (o: { poId: string; dialog: Locator }) => Promise<void>) {
     const m = MSG.he;
     const sql = e2eSql();
     let poId = '';
     try {
-      // What "send by e-mail" leaves until the next minute's run.
       const [po] = await sql<{ id: string }[]>`
         insert into purchase_orders (restaurant_id, supplier_id, status, source, notes, sent_at, sent_channel, total_estimated)
         values (${restaurantId}, ${supplierA.id}, 'sent', 'manual', 'e2e-W1-11 cancel', now(), 'email', '40.00') returning id`;
       poId = po!.id;
       await sql`insert into po_lines (po_id, product_id, raw_description, qty_ordered, unit, unit_price_expected)
                 values (${poId}, null, 'W1-11 ביטול', 1, 'ארגז', 40)`;
-      await sql`insert into notifications_outbox (restaurant_id, channel, target, subject, body, status, related_entity_type, related_entity_id, dedupe_key)
-                values (${restaurantId}, 'email', 'orders@supplier.test', 'הזמנה', 'גוף', 'queued', 'purchase_order', ${poId}, ${`po:${poId}:placed`})`;
-      const opened: Page[] = [];
-      page.on('popup', (w) => opened.push(w));
+      await sql`insert into notifications_outbox (restaurant_id, channel, target, subject, body, status, last_error, related_entity_type, related_entity_id, dedupe_key)
+                values (${restaurantId}, 'email', 'orders@supplier.test', 'הזמנה', 'גוף', ${row.status}, ${row.lastError ?? null}, 'purchase_order', ${poId}, ${`po:${poId}:placed`})`;
       await setLocale(page, 'he');
       await page.goto(`/dashboard/orders/${poId}`);
       const item = page.getByRole('menuitem', { name: m.detail.cancel });
@@ -440,15 +438,7 @@ test.describe('phone 390 · manager · he', () => {
         await expect(item).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 30_000 });
       await item.tap();
-      const dialog = page.getByRole('alertdialog');
-      // The notice is on by default: its WhatsApp window opens inside the tap, and closes again when there is nothing to tell.
-      await dialog.getByRole('button', { name: m.detail.cancel }).tap();
-      await expect(page.getByText(m.detail.cancelledUnsent).first()).toBeVisible({ timeout: 30_000 });
-      const [row] = await sql<{ status: string }[]>`select status from notifications_outbox where dedupe_key = ${`po:${poId}:placed`}`;
-      expect(row!.status).toBe('cancelled');
-      expect(page.url()).toContain(`/dashboard/orders/${poId}`);
-      await expect.poll(() => opened.filter((w) => !w.isClosed()).length).toBe(0);
-      expect(opened.map((w) => w.url()).filter((u) => u !== 'about:blank')).toEqual([]);
+      await run({ poId, dialog: page.getByRole('alertdialog') });
     } finally {
       if (poId) {
         await sql`delete from notifications_outbox where related_entity_id = ${poId}`;
@@ -456,6 +446,34 @@ test.describe('phone 390 · manager · he', () => {
       }
       await sql.end();
     }
+  }
+
+  test('detail: an order is cancelled while its message still waits: the message is taken back, and nobody is asked to write to the supplier', async ({ page }) => {
+    const m = MSG.he;
+    const opened: Page[] = [];
+    page.on('popup', (w) => opened.push(w));
+    // What "send by e-mail" leaves until the next minute's run.
+    await cancelDialog(page, { status: 'queued' }, async ({ poId, dialog }) => {
+      // The notice is on by default: its WhatsApp window opens inside the tap, and closes again when there is nothing to tell.
+      await expect(dialog.getByTestId('cancel-notify')).toBeChecked();
+      await dialog.getByRole('button', { name: m.detail.cancel }).tap();
+      await expect(page.getByText(m.detail.cancelledUnsent).first()).toBeVisible({ timeout: 30_000 });
+      const sql = e2eSql();
+      const [row] = await sql<{ status: string }[]>`select status from notifications_outbox where dedupe_key = ${`po:${poId}:placed`}`;
+      await sql.end();
+      expect(row!.status).toBe('cancelled');
+      expect(page.url()).toContain(`/dashboard/orders/${poId}`);
+      await expect.poll(() => opened.filter((w) => !w.isClosed()).length).toBe(0);
+      expect(opened.map((w) => w.url()).filter((u) => u !== 'about:blank')).toEqual([]);
+    });
+  });
+
+  test('detail: an order whose message never left is cancelled: the notice to the supplier is there, and not ticked', async ({ page }) => {
+    await cancelDialog(page, { status: 'failed', lastError: 'skipped_no_provider' }, async ({ poId, dialog }) => {
+      await expect(dialog.getByTestId('cancel-notify')).not.toBeChecked();
+      await dialog.getByRole('button', { name: MSG.he.detail.cancel }).tap();
+      await expect.poll(() => poStatus(poId), { timeout: 30_000 }).toBe('cancelled');
+    });
   });
 });
 

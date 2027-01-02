@@ -24,7 +24,10 @@ export const ordersAutopilotHe = {
   backorderTitle: (supplier: string, missing: number) =>
     `${missing === 1 ? 'חסר פריט אחד' : `חסרו ${missing} פריטים`} מ${supplier} · הכנו טיוטת השלמה`,
   backorderCta: 'פתחו',
+  /** The supplier may read this line, so the number is the one they know the order by. */
   backorderNotes: (poRef: string) => `השלמה להזמנה #${poRef}`,
+  /** They were never given a number: ours, for the restaurant's eyes (`supplierNoteOf` leaves it out). */
+  backorderNotesOurs: (poRef: string) => `השלמה למשלוח חסר בהזמנה #${poRef}`,
   backorderBilledInFull: (product: string) =>
     `${product}: לא נוסף · החשבונית כבר מחייבת את הכמות החסרה (בקשת זיכוי)`,
   backorderBilledInPart: (product: string) =>

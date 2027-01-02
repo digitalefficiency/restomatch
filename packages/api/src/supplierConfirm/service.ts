@@ -18,6 +18,8 @@ import {
 import { featureEnabled } from '../lib/features';
 import { isFeatureOn } from '../lib/featureGate';
 import { contractPricesForOrder, isContractPrice, orderPriceKey } from '../contracts/orderPrices';
+import { poRefOf } from '../orders/supplierMessage';
+import { supplierOrderRefSql } from '../orders/supplierRef';
 
 /**
  * Supplier confirmation portal (wave-1 `supplierConfirm`).
@@ -198,6 +200,7 @@ export interface SupplierOrderView {
   supplierName: string;
   supplierNameEn: string | null;
   poId: string;
+  /** The number they know the order by; an order that gave them none gets its number here. */
   poNumber: string;
   expectedDeliveryAt: Date | null;
   expiresAt: Date;
@@ -225,8 +228,8 @@ export interface SupplierOrderView {
 
 /**
  * Line ids whose order price IS the contract price in force on the order date
- * (flag `contracts`). Only those may be labelled "agreed"; every other price is
- * just "the price on the order".
+ * (flag `contracts`), and one the supplier agreed to. Only those may be labelled
+ * "agreed"; every other price is just "the price on the order".
  */
 async function agreedLineIds(
   db: Database,
@@ -237,7 +240,7 @@ async function agreedLineIds(
 ): Promise<Set<string>> {
   const priced = lines.filter((l): l is typeof l & { productId: string } => !!l.productId && l.price !== null);
   if (priced.length === 0 || !(await isFeatureOn(db, restaurantId, 'contracts'))) return new Set();
-  const contract = await contractPricesForOrder(db, restaurantId, supplierId, priced, orderedAt);
+  const contract = await contractPricesForOrder(db, restaurantId, supplierId, priced, orderedAt, { agreedOnly: true });
   return new Set(
     priced.filter((l) => isContractPrice(l.price, contract.get(orderPriceKey(l.productId, l.unit)))).map((l) => l.id),
   );
@@ -251,6 +254,7 @@ export async function loadSupplierOrder(db: Database, link: ResolvedLink): Promi
       supplierId: purchaseOrders.supplierId,
       createdAt: purchaseOrders.createdAt,
       status: purchaseOrders.status,
+      orderRef: supplierOrderRefSql(),
       expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
       restaurantName: restaurants.name,
       supplierName: suppliers.name,
@@ -301,7 +305,7 @@ export async function loadSupplierOrder(db: Database, link: ResolvedLink): Promi
     supplierName: po.supplierName,
     supplierNameEn: po.supplierNameEn,
     poId: po.id,
-    poNumber: po.id.slice(0, 8).toUpperCase(),
+    poNumber: po.orderRef ?? poRefOf(po.id),
     expectedDeliveryAt: po.expectedDeliveryAt,
     expiresAt: link.expiresAt,
     lines: lines.map((l) => ({

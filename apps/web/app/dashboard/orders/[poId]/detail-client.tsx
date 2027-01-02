@@ -248,7 +248,8 @@ export function OrderDetail({
           tone: 'danger' as const,
           icon: <Ban className="h-4 w-4" aria-hidden="true" />,
           onSelect: () => {
-            setNotify(true);
+            // A message that never left gives the supplier nothing to cancel; one sent by hand can still be ticked.
+            setNotify(sendState !== 'failed' && sendState !== 'skipped');
             setAsking({ kind: 'cancel' });
           },
         },

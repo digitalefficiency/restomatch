@@ -24,6 +24,10 @@
  * allowed instant — it does not consume an attempt and is never dropped.
  * Supplier messages a user explicitly sent (a PO send) are exempt.
  *
+ * Withdrawal: `orders.cancelOrder` cancels the order's message, and the rows of
+ * a batch are sent one after another. So the claim is checked again right before
+ * each send, and a row that is no longer `sending` does not go out.
+ *
  * Expiry: a row whose payload carries `expiresAt` (ISO; e.g. AU-11's "draft
  * ready for <day>" notice, useful only until the order's cut-off) is cancelled
  * with last_error = EXPIRED instead of being sent, or deferred, at or after
@@ -148,7 +152,10 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
   // and logged so a failing provider never reads as claimed=1 with 0/0/0.
   let retried = 0;
   let expired = 0;
+  let withdrawn = 0;
   const deferred = { quiet: 0, shabbat: 0, cap: 0 };
+  /** Our claim on a row, for as long as nobody withdrew it. */
+  const held = (id: string) => and(eq(notificationsOutbox.id, id), eq(notificationsOutbox.status, 'sending'));
 
   const window = shabbatWindow();
   const gate = staffAlertWindow(now, window);
@@ -215,16 +222,26 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
       relatedEntityId: claimedRow.related_entity_id,
       attemptCount: claimedRow.attempt_count,
     };
+    const [stillHeld] = await db
+      .update(notificationsOutbox)
+      .set({ claimedAt: sql`now()` })
+      .where(held(row.id))
+      .returning({ id: notificationsOutbox.id });
+    if (!stillHeld) {
+      withdrawn += 1;
+      continue;
+    }
     try {
       const outcome = await dispatch(row);
       if (outcome !== 'sent') {
         await db
           .update(notificationsOutbox)
           .set({ status: 'failed', lastError: outcome === 'no_provider' ? SKIPPED_NO_PROVIDER : SKIPPED_UNDELIVERABLE, claimedAt: null })
-          .where(eq(notificationsOutbox.id, row.id));
+          .where(held(row.id));
         skipped += 1;
         continue;
       }
+      // It did go out, also when it was withdrawn in this very second.
       await db
         .update(notificationsOutbox)
         .set({ status: 'sent', sentAt: now })
@@ -252,13 +269,12 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
             lastError: errMessage,
             claimedAt: null,
           })
-          .where(eq(notificationsOutbox.id, row.id));
+          .where(held(row.id));
         failed += 1;
       } else {
         // Retry: release the claim by flipping back to `queued` and clearing
         // claimedAt, so the next tick re-claims it once the backoff elapses.
-        // (Without this the row stays stuck in `sending` forever.) A row withdrawn
-        // meanwhile (its order was cancelled) is no longer `sending`: no retry.
+        // (Without this the row stays stuck in `sending` forever.)
         await db
           .update(notificationsOutbox)
           .set({
@@ -268,7 +284,7 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
             scheduledAt: backoff(newAttempt),
             claimedAt: null,
           })
-          .where(and(eq(notificationsOutbox.id, row.id), eq(notificationsOutbox.status, 'sending')));
+          .where(held(row.id));
         retried += 1;
         // One line per retry: the channel and the provider's error, first line
         // only and redacted (never the recipient address or a token).
@@ -284,6 +300,7 @@ export async function processOutboxDispatch(job: WorkerJob<OutboxDispatchJob>) {
     console.log(`[outbox-dispatch] deferred quiet=${deferred.quiet} shabbat=${deferred.shabbat} cap=${deferred.cap}`);
   }
   if (expired > 0) console.log(`[outbox-dispatch] expired=${expired}`);
+  if (withdrawn > 0) console.log(`[outbox-dispatch] withdrawn=${withdrawn}`);
   console.log(
     `[outbox-dispatch] claimed=${claimed.length} dispatched=${dispatched} failed=${failed} skipped_no_provider=${skipped} retried=${retried}`,
   );

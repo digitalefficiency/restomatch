@@ -1,17 +1,20 @@
 /**
  * What a supplier reads about an order, a price and an invoice: the credit letter and its reply page,
- * the receipt's slip, the payment note, the notice that an order is cancelled. Every case goes through
- * the product's own actions (order, send, match, decide), so the words are held against what the
- * supplier was really shown:
+ * the order itself and the page that confirms it, the receipt's slip, the follow-up order, the payment
+ * note, the notice that an order is cancelled. Orders, prices, matches and decisions are made by the
+ * product's own actions, so the words are held against what the supplier was really shown:
  *  - a price is "in the order" only when the supplier's copy of the order carried it;
+ *  - a price is agreed only when a person set it, not when the restaurant locked what it was billed;
  *  - an order number is named only when the supplier was given it, and only beside what is in that order;
  *  - an invoice's number is the one printed on it, also while another paper holds that number.
+ * What the worker leaves behind is written here as it leaves it: a message that went out or failed, and
+ * the mark on a second copy. The worker's own half is in apps/worker, `orderMessages.db.test.ts`.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   and, createDb, discrepancies, eq, goodsReceipts, grLines, invoiceLines, invoices, matchRuns, notificationsOutbox, poLines, purchaseOrders, recoveryClaims,
-  restaurants, supplierContractPrices, suppliers, testDbUrl,
+  restaurants, sql, suppliers, testDbUrl, type Database,
 } from '@restomatch/db';
 import { appRouter } from '../index';
 import type { AppContext } from '../context';
@@ -19,14 +22,15 @@ import { loadClaimLetter, type ClaimLineReason } from '../claimPortal/service';
 import { captureOrderDraft } from '../orders/captureOrder';
 import { importPurchaseOrder } from '../orders/importPo';
 import { buildClaimLetters } from '../recovery/letters';
-import { createSupplierLink, resolveSupplierToken, submitSupplierAnswer } from '../supplierConfirm/service';
+import { createSupplierLink, loadSupplierOrder, resolveSupplierToken, submitSupplierAnswer } from '../supplierConfirm/service';
 import { PILOT_FEATURES } from '../../../db/scripts/pilot-config';
 import { vatAtRisk } from '../vat/vatAtRisk';
 import { resetDb, seedTenant, type Tenant } from './fixtures';
 
 const db = createDb(testDbUrl());
 let T: Tenant;
-const owner = () => appRouter.createCaller({ db, session: { userId: T.ownerUserId, restaurantId: T.restaurantId, role: 'owner' } } as unknown as AppContext);
+const ownerOn = (conn: Database) => appRouter.createCaller({ db: conn, session: { userId: T.ownerUserId, restaurantId: T.restaurantId, role: 'owner' } } as unknown as AppContext);
+const owner = () => ownerOn(db);
 
 const features = (extra: Record<string, boolean> = {}) =>
   db
@@ -57,6 +61,22 @@ async function draft(unitPriceExpected?: number): Promise<string> {
     lines: [{ productId: T.productId, qty: 10, unit: 'kg', ...(unitPriceExpected === undefined ? {} : { unitPriceExpected }) }],
   } as never)) as { id?: string; poId?: string };
   return d.id ?? d.poId!;
+}
+/** An order that came from a platform, where the supplier knows it as 600123. */
+const platformOrder = (over: Record<string, unknown> = {}) =>
+  importPurchaseOrder(db, {
+    restaurantId: T.restaurantId,
+    normalized: {
+      externalId: '600123', platform: 'zestt', supplierExternalId: 'x', supplierName: T.supplierName, status: 'sent', totalEstimated: 85,
+      lines: [{ rawDescription: 'tomato-L', qty: 10, unit: 'kg', unitPrice: 8.5, lineTotal: 85 }],
+      ...over,
+    } as never,
+  });
+/** The page where the supplier confirms the order. */
+async function confirmPage(poId: string) {
+  const open = await resolveSupplierToken(db, (await createSupplierLink(db, T.restaurantId, poId))!.token);
+  if (!open.ok) throw new Error(open.error);
+  return (await loadSupplierOrder(db, open.link))!;
 }
 /** The worker's report on the order message: it went out, or why it did not. */
 const delivered = (poId: string, status: 'sent' | 'failed' = 'sent', lastError: string | null = null) =>
@@ -177,16 +197,20 @@ describe('the price a gap was compared with', () => {
   });
 
   it('an order that came from a platform: its own price and its own number; the day is not ours to give', async () => {
-    const order = await importPurchaseOrder(db, {
-      restaurantId: T.restaurantId,
-      normalized: {
-        externalId: '600123', platform: 'zestt', supplierExternalId: 'x', supplierName: T.supplierName, status: 'sent', totalEstimated: 85,
-        lines: [{ rawDescription: 'tomato-L', qty: 10, unit: 'kg', unitPrice: 8.5, lineTotal: 85 }],
-      } as never,
-    });
-    if (order.status === 'draft') await owner().orders.placeOrder({ poId: order.poId, channel: 'none' });
+    expect((await platformOrder()).status).toBe('sent');
     await ask('PRICE_HIGHER');
     expect(await supplierReads()).toMatchObject({ letter: { priceBasis: 'order', poRef: '600123', orderDate: null }, page: { reason: 'orderPrice' } });
+  });
+
+  it('a platform’s order that was finished here: the price typed here is not the one the supplier sees there', async () => {
+    // Its sum does not fit its lines, so it waits for a person, who corrects the price and records it.
+    const order = await platformOrder({ totalEstimated: 200, lines: [{ rawDescription: 'tomato-L', qty: 10, unit: 'kg', unitPrice: 9.2, lineTotal: 92 }] });
+    expect(order.status).toBe('draft');
+    const [line] = await db.select({ id: poLines.id }).from(poLines).where(eq(poLines.poId, order.poId));
+    await owner().orders.updateOrderLine({ lineId: line!.id, patch: { unitPriceExpected: 8.5 } });
+    await owner().orders.placeOrder({ poId: order.poId, channel: 'none' });
+    await ask('PRICE_HIGHER');
+    expect(await supplierReads()).toMatchObject({ letter: { priceBasis: 'ours', poRef: null, orderDate: null }, page: { reason: 'price' } });
   });
 
   it('a contract under the order’s price: the agreed price, and the order, where another price stands, is not named', async () => {
@@ -194,11 +218,60 @@ describe('the price a gap was compared with', () => {
     const poId = await draft(8.5);
     await owner().orders.placeOrder({ poId, channel: 'email' });
     await delivered(poId);
-    await db.insert(supplierContractPrices).values({
-      restaurantId: T.restaurantId, supplierId: T.supplierId, productId: T.productId, unit: 'kg', contractPrice: '8.0', validFrom: '2026-01-01',
-    });
+    await owner().contracts.create({ supplierId: T.supplierId, productId: T.productId, unit: 'kg', contractPrice: 8, validFrom: '2026-01-01' });
     await ask('PRICE_HIGHER');
     expect(await supplierReads()).toMatchObject({ letter: { priceBasis: 'agreed', poRef: null, orderDate: null }, page: { reason: 'agreedPrice' } });
+  });
+});
+
+describe('a price the restaurant locked by itself', () => {
+  /** Yesterday's bill, 10 kg at ₪10.00, is matched, and the prices are locked as they are. The supplier is not asked. */
+  async function locked() {
+    await features({ orderPricesOut: true, supplierConfirm: true });
+    const poId = await draft();
+    await owner().orders.placeOrder({ poId, channel: 'none' });
+    await db.update(invoices).set({ invoiceDate: new Date(Date.now() - 86_400_000) }).where(eq(invoices.id, T.invoiceId));
+    await owner().match.runForInvoice({ invoiceId: T.invoiceId });
+    await db.update(purchaseOrders).set({ status: 'closed' }).where(eq(purchaseOrders.id, poId));
+    expect(await owner().contracts.lockCurrentPrices({ supplierId: T.supplierId })).toMatchObject({ created: 1 });
+    const [row] = await owner().contracts.list({ supplierId: T.supplierId });
+    expect(row).toMatchObject({ contractPrice: '10.0000' });
+    return row!;
+  }
+  /** Everything the supplier reads about that price: today's order at it, and today's bill, at ₪12.00. */
+  async function reads() {
+    const poId = await draft(10);
+    const order = (await owner().orders.documentPreview({ poId })).emailText;
+    await owner().orders.markSentManually({ poId, clientMutationId: randomUUID() });
+    const page = await confirmPage(poId);
+    const meeting = await owner().supplierPack.get({ supplierId: T.supplierId, months: 3 });
+    await ask('PRICE_HIGHER', { invoiceId: await paper({ invoiceNumber: 'INV-L-2', invoiceDate: new Date() }, 12) });
+    return {
+      basis: (await supplierReads()).letter.priceBasis,
+      order: order.includes('מחיר חוזה'),
+      page: page.lines.map((l) => l.agreed),
+      meeting: meeting.agreed!.items.map((i) => i.agreed),
+      queue: (await owner().contracts.queue()).items.map((i) => i.kind !== 'alert' && i.locked),
+    };
+  }
+
+  it('is never called agreed: not in the letter, the order, its page or the meeting, and the draft in the queue knows', async () => {
+    await locked();
+    expect(await reads()).toEqual({ basis: 'ours', order: false, page: [false], meeting: [], queue: [true] });
+  });
+
+  it('is one like any other after a person typed a price over it', async () => {
+    const row = await locked();
+    // The form sends the row back whole, its note as it was.
+    await owner().contracts.update({ id: row.id, contractPrice: 10.5, unit: row.unit, validFrom: row.validFrom, validTo: row.validTo, note: row.note });
+    await owner().contracts.update({ id: row.id, contractPrice: 10 });
+    expect(await reads()).toEqual({ basis: 'agreed', order: true, page: [true], meeting: [10], queue: [false] });
+  });
+
+  it('stays a locked one when only its dates are changed', async () => {
+    const row = await locked();
+    await owner().contracts.update({ id: row.id, contractPrice: 10, unit: row.unit, validFrom: row.validFrom, validTo: null, note: row.note });
+    expect((await reads()).basis).toBe('ours');
   });
 });
 
@@ -236,22 +309,24 @@ describe('the quantity a gap is about', () => {
   });
 });
 
-/** Another paper with the number of the seeded invoice: what the reading job leaves while that one holds it. */
-async function sameNumber(values: Partial<typeof invoices.$inferInsert> = {}): Promise<string> {
+/** Another paper of the supplier, read after the seeded invoice: 10 kg at `price`. */
+async function paper(values: Partial<typeof invoices.$inferInsert>, price = 10): Promise<string> {
   const [first] = await db.select().from(invoices).where(eq(invoices.id, T.invoiceId));
-  const [copy] = await db
+  const [row] = await db
     .insert(invoices)
     .values({
-      restaurantId: T.restaurantId, supplierId: T.supplierId, invoiceNumber: null, invoiceDate: first!.invoiceDate,
-      totalExclVat: '100.00', vatAmount: '18.00', totalInclVat: '118.00', status: 'parsed', source: 'photo',
-      ocrPayload: { provider: 'reconciled', raw: { duplicateOf: { invoiceId: T.invoiceId, invoiceNumber: T.invoiceNumber } } } as never,
+      restaurantId: T.restaurantId, supplierId: T.supplierId, invoiceDate: first!.invoiceDate,
+      totalExclVat: (price * 10).toFixed(2), vatAmount: (price * 1.8).toFixed(2), totalInclVat: (price * 11.8).toFixed(2), status: 'parsed', source: 'photo',
       createdAt: new Date(first!.createdAt.getTime() + 60_000),
       ...values,
     })
     .returning();
-  await db.insert(invoiceLines).values({ invoiceId: copy!.id, productId: T.productId, rawDescription: 'rescan', qtyBilled: '10', unit: 'kg', unitPriceBilled: '10.00', lineTotal: '100.00' });
-  return copy!.id;
+  await db.insert(invoiceLines).values({ invoiceId: row!.id, productId: T.productId, rawDescription: 'tomato-L', qtyBilled: '10', unit: 'kg', unitPriceBilled: price.toFixed(2), lineTotal: (price * 10).toFixed(2) });
+  return row!.id;
 }
+/** A paper with the number of the seeded invoice: what the reading job leaves while that one holds it. */
+const sameNumber = (values: Partial<typeof invoices.$inferInsert> = {}) =>
+  paper({ invoiceNumber: null, ocrPayload: { provider: 'reconciled', raw: { duplicateOf: { invoiceId: T.invoiceId, invoiceNumber: T.invoiceNumber } } } as never, ...values });
 
 describe('the invoice a gap is on', () => {
   it('a second copy of an invoice shows the number printed on it', async () => {
@@ -295,6 +370,48 @@ describe('the slip that goes with the driver', () => {
   });
 });
 
+describe('the follow-up order after a short delivery', () => {
+  /** 6 of 10 are counted at the door, the app prepares the follow-up by itself, and a person sends it with its prices. */
+  async function followUp(poId: string) {
+    await features({ orderPricesOut: true });
+    const { receiptId } = await owner().receiving.startReceipt({ poId });
+    const [line] = await db.select({ id: grLines.id }).from(grLines).where(eq(grLines.grId, receiptId));
+    await owner().receiving.markGrLine({ grLineId: line!.id, qtyReceived: 6 });
+    await owner().receiving.submitReceipt({ grId: receiptId });
+    const [next] = await db.select().from(purchaseOrders).where(sql`${purchaseOrders.sourceRef} like 'au:A16b:%'`);
+    await owner().orders.placeOrder({ poId: next!.id, channel: 'email' });
+    const [message] = await db.select({ body: notificationsOutbox.body }).from(notificationsOutbox).where(eq(notificationsOutbox.dedupeKey, `po:${next!.id}:placed`));
+    return { ours: next!.notes!.split('\n')[0], theirs: message!.body.split('\n').find((l) => l.includes('השלמה')) ?? null };
+  }
+
+  it('names the first order by the number the supplier got', async () => {
+    const poId = await draft(8.5);
+    await owner().orders.placeOrder({ poId, channel: 'email' });
+    await delivered(poId);
+    expect((await followUp(poId)).theirs).toContain(`השלמה להזמנה #${numberOf(poId)}`);
+  });
+
+  it('a first order that came from a platform: by its number there', async () => {
+    expect((await followUp((await platformOrder()).poId)).theirs).toContain('השלמה להזמנה #600123');
+  });
+
+  it('a first order only recorded here: the restaurant sees which one, the supplier is given no number', async () => {
+    const poId = await draft(8.5);
+    await owner().orders.placeOrder({ poId, channel: 'none' });
+    expect(await followUp(poId)).toEqual({ ours: `השלמה למשלוח חסר בהזמנה #${numberOf(poId)}`, theirs: null });
+  });
+});
+
+describe('the page where the supplier confirms an order', () => {
+  it('is headed by the number they know it by, and an order that gave them none gets its number there', async () => {
+    await features({ supplierConfirm: true });
+    const platform = await platformOrder();
+    const recorded = await draft(8.5);
+    await owner().orders.placeOrder({ poId: recorded, channel: 'none' });
+    expect([(await confirmPage(platform.poId)).poNumber, (await confirmPage(recorded)).poNumber]).toEqual(['600123', numberOf(recorded)]);
+  });
+});
+
 describe('an order that is cancelled', () => {
   const placed = async () => {
     const poId = await draft(8.5);
@@ -324,6 +441,20 @@ describe('an order that is cancelled', () => {
     await delivered(poId);
     expect(await owner().orders.cancelOrder({ poId })).toMatchObject({ messageWithdrawn: false, supplierRef: numberOf(poId) });
     expect(await message(poId)).toBe('sent');
+  });
+
+  it('a draft that one person cancels while another presses send: it stays cancelled, and nothing waits to go out', async () => {
+    const poId = await draft(8.5);
+    let sending: Promise<unknown> | undefined;
+    await db.transaction(async (tx) => {
+      await ownerOn(tx as unknown as Database).orders.cancelOrder({ poId });
+      // The other request comes in before this one is done.
+      sending = owner().orders.placeOrder({ poId, channel: 'email' }).catch((e: { code?: string }) => e.code);
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect(await sending).toBe('CONFLICT');
+    const [po] = await db.select({ status: purchaseOrders.status }).from(purchaseOrders).where(eq(purchaseOrders.id, poId));
+    expect([po!.status, await message(poId)]).toEqual(['cancelled', undefined]);
   });
 
   it('only recorded here: the supplier has no number of ours', async () => {

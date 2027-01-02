@@ -26,6 +26,12 @@ import { dayFormat } from '../lib/time';
  *     engine would emit PRICE_HIGHER against it.
  */
 
+/**
+ * The note of a row that "lock current prices" wrote: the last price billed, kept as a ceiling. Nobody
+ * asked the supplier, so nothing they read may call it agreed.
+ */
+export const LOCKED_PRICE_NOTE = 'נעילת מחיר נוכחי';
+
 export interface ContractRow {
   id: string;
   supplierId: string;
@@ -35,6 +41,8 @@ export interface ContractRow {
   contractPrice: string | number;
   validFrom: string; // YYYY-MM-DD
   validTo: string | null;
+  /** Written by "lock current prices" ({@link LOCKED_PRICE_NOTE}): a ceiling of ours, not an agreement. */
+  locked?: boolean;
 }
 
 /** Restaurant-local calendar date (YYYY-MM-DD) of an instant. */

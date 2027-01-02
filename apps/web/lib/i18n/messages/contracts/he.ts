@@ -255,7 +255,9 @@ export const he = {
       waNumber: 'בחשבונית {number}',
       waDay: 'בחשבונית מתאריך {date}',
       waUnknown: 'בחשבונית שלכם',
-      waText: 'שלום, {invoice} חויב {product} ב-{billed} ליחידה. מחיר החוזה שלנו הוא {contract} ליחידה. נבקש לחייב לפי מחיר החוזה. תודה',
+      waText: 'שלום, {invoice} חויב {product} ב-{billed} ליחידה. {basis} {contract} ליחידה. נבקש לחייב לפי המחיר הזה. תודה',
+      waContract: 'מחיר החוזה שלנו הוא',
+      waOurs: 'המחיר שרשום אצלנו הוא',
     },
     alert: {
       kicker: 'מחירים שעלו',

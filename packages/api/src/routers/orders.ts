@@ -342,10 +342,14 @@ async function placeOrderImpl(
   const restaurantId = ctx.session.restaurantId;
   await assertPoOwned(ctx.db, input.poId, restaurantId);
 
+  // W2-06 §5.9: lock the PO (receiving.startReceipt and cancelOrder take the same
+  // lock). The status is the one under the lock: a cancel that came first stays a
+  // cancel, and nothing goes out. Then refuse once a goods receipt exists — the
+  // goods are already here.
+  const locked = await lockPo(ctx.db, restaurantId, input.poId);
   const [po] = await ctx.db
     .select({
       id: purchaseOrders.id,
-      status: purchaseOrders.status,
       supplierId: purchaseOrders.supplierId,
       expectedDeliveryAt: purchaseOrders.expectedDeliveryAt,
       createdBy: purchaseOrders.createdBy,
@@ -353,13 +357,10 @@ async function placeOrderImpl(
     .from(purchaseOrders)
     .where(eq(purchaseOrders.id, input.poId))
     .limit(1);
-  if (!po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
-  if (po.status !== 'draft') {
+  if (!locked || !po) throw new TRPCError({ code: 'NOT_FOUND', message: 'purchase order not found' });
+  if (locked.status !== 'draft') {
     throw new TRPCError({ code: 'CONFLICT', message: 'רק טיוטה ניתנת לשליחה' });
   }
-  // W2-06 §5.9: lock the PO (receiving.startReceipt takes the same lock) and
-  // refuse once a goods receipt exists — the goods are already here.
-  await lockPo(ctx.db, restaurantId, input.poId);
   await assertNoReceipt(ctx.db, restaurantId, input.poId);
 
   const [supplier] = await ctx.db

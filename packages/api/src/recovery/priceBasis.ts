@@ -9,9 +9,10 @@ import { ilsFromAgorot } from '../orders/document/format';
  * What the billed price of a PRICE_HIGHER gap was compared with, in words the supplier can check. The
  * letter and the reply page ask here, so they never name an order or an agreement that is not there:
  *  - `order`: the order's own price, and the supplier's copy of the order showed it;
- *  - `agreed`: the contract price in force on the invoice's day, or on the day the goods came;
+ *  - `agreed`: the contract price in force on the invoice's day, or on the day the goods came, unless the
+ *    restaurant locked it by itself (the last price billed, which nobody put to the supplier);
  *  - `usual`: this supplier's own prices of the last 90 days (the p90 rule);
- *  - `ours`: any other price in the restaurant's books (an order that carried no prices, the last price, the price list).
+ *  - `ours`: any other price in the restaurant's books (an order that carried no prices, a locked or a last price, the price list).
  */
 export type LetterPriceBasis = 'order' | 'agreed' | 'usual' | 'ours';
 
@@ -33,9 +34,10 @@ interface PriceRow {
 const units4 = (v: string | null) => decimalToScaled(v, 4);
 
 /**
- * Did the supplier see this price on the order? A platform's order carries the platform's own price; the
- * confirmation page always shows prices, so an answer there saw it; our message says it or does not.
- * An order sent by hand leaves no copy: nobody can tell, so no.
+ * Did the supplier see this price on the order? An order that came from a platform already sent carries
+ * the platform's own price (one that came in as a draft was edited and recorded here, and its price may
+ * be ours); the confirmation page always shows prices, so an answer there saw it; our message says it or
+ * does not. An order sent by hand leaves no copy: nobody can tell, so no.
  */
 function shownOnOrder(r: PriceRow): boolean {
   if (r.platform || r.answered) return true;
@@ -50,7 +52,7 @@ export async function priceBasesOf(db: Database, restaurantId: string, discrepan
   const res = await db.execute(sql`
     SELECT d.id, i.supplier_id, d.product_id, d.tolerance_used, d.expected_value::text AS expected,
            pl.unit_price_expected::text AS order_price, pl.unit AS order_unit,
-           (po.source_platform IS NOT NULL) AS platform,
+           (po.source_platform IS NOT NULL AND po.sent_at IS NULL) AS platform,
            EXISTS (SELECT 1 FROM supplier_responses a WHERE a.po_id = po.id AND a.restaurant_id = ${restaurantId}) AS answered,
            (SELECT o.body FROM notifications_outbox o
              WHERE o.restaurant_id = ${restaurantId} AND o.dedupe_key = 'po:' || po.id::text || ':placed' AND o.status = 'sent'
@@ -93,7 +95,7 @@ export async function priceBasesOf(db: Database, restaurantId: string, discrepan
   for (const r of open) {
     const agreed = (r.days ?? '').split(',').some((day) => {
       const contract = contractInForce(contracts.get(`${r.supplier_id}:${r.product_id}`) ?? [], day);
-      const price = contract && r.order_unit ? contractPriceInUnit(contract, r.order_unit) : null;
+      const price = contract && !contract.locked && r.order_unit ? contractPriceInUnit(contract, r.order_unit) : null;
       return price !== null && Math.round(price * 10_000) === units4(r.expected);
     });
     out.set(r.id, agreed ? 'agreed' : 'ours');

@@ -69,7 +69,7 @@ const SECTION: Record<PackSection, (p: SupplierPack) => PackBlock[]> = {
   agreed: (p) => [
     { kind: 'heading', text: 'המחיר שסוכם מול המחיר שחויב' },
     ...(!p.agreed || p.agreed.items.length === 0
-      ? [{ kind: 'line' as const, text: 'לא נקבעו מחירי חוזה.' }]
+      ? [{ kind: 'line' as const, text: 'עדיין אין מחיר שסוכם.' }]
       : [
           {
             kind: 'table' as const,

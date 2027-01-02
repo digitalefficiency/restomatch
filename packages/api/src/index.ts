@@ -475,7 +475,7 @@ export { allocationDeadlineItems } from './vat/allocationCase';
 export * from './missingDocs';
 // W3-09 / AU-11 order autopilot (worker: prepared drafts + failed-send rescue at 09:00).
 export * from './orders/autopilot';
-export { supplierOrderRefSql } from './orders/supplierRef';
+export { orderNeverLeftSql, supplierOrderRefSql } from './orders/supplierRef';
 export * from './notifications/sendWindow';
 export { awaitingDecision, awaitingDecisionDetail, type AwaitingDecision } from './approvals/awaiting';
 export { notify, notifyDedupeKey, notifyEffect, resolveAudience, type Address, type Audience } from './notifications/notify';

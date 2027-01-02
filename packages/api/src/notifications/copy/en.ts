@@ -55,6 +55,7 @@ export const en = {
     emailLink: 'Email',
     noContact: 'No supplier contact details · add them on the supplier card',
     receiverBody: 'The manager is following up with the supplier.',
+    neverLeftBody: 'The message with the order never left the system. Unless it reached the supplier some other way, they do not know about it.',
   },
   orderNotPlaced: {
     subject: 'No order placed with {supplier}',
