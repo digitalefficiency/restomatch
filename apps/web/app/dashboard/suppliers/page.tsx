@@ -33,11 +33,8 @@ export default async function SuppliersPage({
     const scorecards = await caller.owner.suppliers({ limit: PAGE });
     scorecardsNode =
       scorecards.length === 0 ? (
-        <EmptyState
-          icon={<Truck className="h-6 w-6" />}
-          title={t('scores.emptyTitle')}
-          description={t('scores.emptyBody')}
-        />
+        // The report fills itself from the invoices that are checked: there is nothing to press.
+        <EmptyState kind="first-use" icon={<Truck />} title={t('scores.emptyTitle')} description={t('scores.emptyBody')} action={null} />
       ) : (
         <SuppliersList initial={scorecards} />
       );

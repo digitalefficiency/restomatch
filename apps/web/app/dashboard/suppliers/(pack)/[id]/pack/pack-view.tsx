@@ -276,7 +276,7 @@ function Figure({ name, note, testId, agorot, none, children }: { name: string; 
         <dd className="text-body-sm text-fg-secondary">{none ?? t('unknown')}</dd>
       ) : (
         <>
-          <dd className="num text-metric-lg text-fg">{children}</dd>
+          <dd className="num text-2xl font-semibold text-fg print:text-metric-lg">{children}</dd>
           {note ? <dd className="text-caption text-fg-secondary">{note}</dd> : null}
         </>
       )}

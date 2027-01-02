@@ -199,7 +199,7 @@ export const en: Shape<typeof he> = {
     basis: 'Invoices from the last 90 days. Price-alert estimates are not in this total.',
     truncated: 'Only the most recent lines were checked — the total is at least the amount shown.',
     listLabel: 'Items to handle, largest amount first',
-    cleanTitle: 'Every invoice in 90 days matched the contract ✓',
+    cleanTitle: 'Every invoice in 90 days matched the contract',
     cleanBody: 'No line was billed above the contract price, and no price went up.',
     uncheckedTitle: 'No invoices to check against the contract yet',
     uncheckedBody: 'You have contract prices, but no invoice for those products arrived in the last 90 days.',

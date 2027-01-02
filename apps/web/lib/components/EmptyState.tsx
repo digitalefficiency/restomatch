@@ -1,4 +1,4 @@
-import { CheckCircle2, Lock } from 'lucide-react';
+import { CheckCircle2, Lock, Search } from 'lucide-react';
 import { cnMerge as cn } from './cn';
 
 export type EmptyStateKind = 'first-use' | 'no-results' | 'inbox-zero' | 'error' | 'permission';
@@ -26,15 +26,22 @@ interface ActionEmpty extends EmptyBase {
   action: React.ReactNode;
 }
 interface OtherEmpty extends EmptyBase {
-  kind: 'inbox-zero' | 'error' | 'permission';
+  kind: 'error' | 'permission';
   action?: React.ReactNode;
 }
+interface CalmEmpty extends EmptyBase {
+  kind: 'inbox-zero';
+  action?: React.ReactNode;
+  /** The tick in grey, for the invoices area, which draws no green (docs/ux/inv/SPEC.md §2). */
+  quiet?: boolean;
+}
 
-export type EmptyStateProps = LegacyEmpty | ActionEmpty | OtherEmpty;
+export type EmptyStateProps = LegacyEmpty | ActionEmpty | OtherEmpty | CalmEmpty;
 
 const KIND_ICON: Partial<Record<EmptyStateKind, React.ReactNode>> = {
-  'inbox-zero': <CheckCircle2 className="h-5 w-5" aria-hidden="true" />,
-  permission: <Lock className="h-5 w-5" aria-hidden="true" />,
+  'no-results': <Search />,
+  'inbox-zero': <CheckCircle2 />,
+  permission: <Lock />,
 };
 
 /**
@@ -56,7 +63,8 @@ const KIND_CHIP: Record<EmptyStateKind | 'legacy', string> = {
  * (`first-use`), hidden by a filter (`no-results`, offer "ניקוי הסינון"), earned
  * calm (`inbox-zero`, say what was handled), `error` or `permission` — so users
  * can tell "nothing to do" from "hidden" from "broken". TypeScript requires an
- * `action` for `first-use` and `no-results`.
+ * `action` for `first-use` and `no-results`: `null` when this role may not do it, or when
+ * the way to do it is right beside the state.
  *
  * DS3 (kit "טעינה, ריק, שגיאה"): an empty state says what was checked and when; an error says
  * what is safe, offers one action and never shows ₪0, with no icon and no red. `region` (default)
@@ -67,6 +75,7 @@ export function EmptyState(props: EmptyStateProps) {
   const align = props.align ?? (kind ? 'start' : 'center');
   const variant = props.variant ?? 'region';
   const chip = icon ?? (kind ? KIND_ICON[kind] : undefined);
+  const quiet = props.kind === 'inbox-zero' && props.quiet;
   return (
     <div
       data-empty-kind={kind}
@@ -78,7 +87,16 @@ export function EmptyState(props: EmptyStateProps) {
       )}
     >
       {chip ? (
-        <div className={cn('mb-2 flex size-9 items-center justify-center rounded-full border', KIND_CHIP[kind ?? 'legacy'])}>{chip}</div>
+        <div
+          aria-hidden="true"
+          data-empty-mark=""
+          className={cn(
+            'mb-2 flex size-9 items-center justify-center rounded-full border [&>svg]:size-5',
+            KIND_CHIP[quiet ? 'no-results' : (kind ?? 'legacy')],
+          )}
+        >
+          {chip}
+        </div>
       ) : null}
       <p className="text-body-sm font-semibold text-fg">{title}</p>
       {description ? <p className="mt-1 max-w-sm text-body-sm text-fg-secondary">{description}</p> : null}

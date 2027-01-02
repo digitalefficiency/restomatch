@@ -99,7 +99,7 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
     return (
       <div role="status">
         <EmptyState
-          icon={<CircleAlert className="h-6 w-6" />}
+          kind="error"
           title={t('count.loadError')}
           description={friendlyError(current.error, tc)}
           action={
@@ -114,7 +114,8 @@ export function CountScreen({ viewer, initial }: { viewer: CountViewer; initial?
   if (!current.data) {
     return (
       <EmptyState
-        icon={<ClipboardList className="h-6 w-6" />}
+        kind="first-use"
+        icon={<ClipboardList />}
         title={t('title')}
         description={t('subtitle')}
         action={
@@ -537,7 +538,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
               {areaValue != null ? (
                 <>
                   {' · '}
-                  <Money agorot={areaValue} context="tile" />
+                  <Money agorot={areaValue} context="inline" />
                 </>
               ) : null}
             </h2>
@@ -693,7 +694,7 @@ function CountForm({ draft, viewer, onDone }: { draft: Draft; viewer: CountViewe
               <span className="font-semibold text-ink">{t('count.progress', { counted, lines: lines.length })}</span>
               {money && liveTotal != null ? (
                 <span className="text-muted">
-                  {t('count.liveValue')}: <Money agorot={liveTotal} context="tile" className="font-semibold text-ink" />
+                  {t('count.liveValue')}: <Money agorot={liveTotal} context="inline" className="font-semibold text-ink" />
                 </span>
               ) : null}
               <span className="text-muted" role="status" aria-live="polite">

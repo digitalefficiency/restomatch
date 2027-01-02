@@ -1,6 +1,7 @@
 import { Plus, ShoppingCart } from 'lucide-react';
+import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { Card, EmptyState, LinkButton } from '@/lib/components';
+import { EmptyState, LinkButton } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { OrdersTable } from '../../orders/orders-table';
@@ -13,10 +14,14 @@ import { OrdersTable } from '../../orders/orders-table';
  */
 export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) {
   const caller = await createServerCaller();
-  const [orders, t] = await Promise.all([
+  const [orders, t, session] = await Promise.all([
     caller.orders.list({ supplierId, limit: 50 }),
     getT(suppliersNs),
+    auth(),
   ]);
+  // The roles that order, as in the header of this page (layout.tsx).
+  const role = session?.user?.role;
+  const canOrder = role === 'owner' || role === 'manager' || role === 'chef';
 
   const newOrderHref = `/dashboard/orders/new?supplierId=${supplierId}`;
 
@@ -29,18 +34,19 @@ export async function SupplierOrdersTab({ supplierId }: { supplierId: string }) 
       </div>
 
       {orders.length === 0 ? (
-        <Card elevated>
-          <EmptyState
-            icon={<ShoppingCart className="h-6 w-6" />}
-            title={t('ordersTab.emptyTitle')}
-            description={t('ordersTab.emptyBody')}
-            action={
+        <EmptyState
+          kind="first-use"
+          icon={<ShoppingCart />}
+          title={t('ordersTab.emptyTitle')}
+          description={t('ordersTab.emptyBody')}
+          action={
+            canOrder ? (
               <LinkButton href={newOrderHref} variant="secondary" size="sm">
                 {t('ordersTab.firstOrder')}
               </LinkButton>
-            }
-          />
-        </Card>
+            ) : null
+          }
+        />
       ) : (
         <OrdersTable orders={orders} hideSupplier />
       )}

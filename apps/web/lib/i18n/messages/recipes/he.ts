@@ -115,7 +115,7 @@ export const he = {
     driverProduct: '{name}: {before} ← {now} ל-{unit}',
     driverSub: 'תת-מתכון {name}',
     driverPlain: '{name}',
-    empty: 'אף מנה לא שינתה עלות החודש. 🎉',
+    empty: 'אף מנה לא שינתה עלות החודש.',
     monthlyImpact: 'השפעה על הרווח לצלחת: {amount}',
   },
   impact: {

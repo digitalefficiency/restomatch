@@ -38,9 +38,8 @@ export default async function SupplierLedgerGridPage({
       />
       <SectionHeader level={1} title={t('ledger.gridTitle')} subtitle={t('ledger.gridSubtitle')} />
       {data.suppliers.length === 0 ? (
-        <Card elevated>
-          <EmptyState icon={<BookOpen className="h-6 w-6" />} title={t('ledger.emptyTitle')} description={t('ledger.emptyBody')} />
-        </Card>
+        // It fills itself from the deliveries and the invoices: there is nothing to press.
+        <EmptyState kind="first-use" icon={<BookOpen />} title={t('ledger.emptyTitle')} description={t('ledger.emptyBody')} action={null} />
       ) : (
         <LedgerGridTable data={data} />
       )}

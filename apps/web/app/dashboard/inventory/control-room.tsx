@@ -5,14 +5,10 @@ import { Gauge } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Card, Money, Spinner, cn, friendlyError } from '@/lib/components';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatPercent } from '@/lib/i18n/format';
-import type { Locale } from '@/lib/i18n/config';
 import { components } from '@/lib/i18n/messages/components';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
-import { dayText } from './inventory-ui';
+import { dayText, pct } from './inventory-ui';
 import { drillHref, sparkGeometry } from './control-room-ui';
-
-const pct = (bp: number, locale: Locale) => formatPercent(bp / 10_000, locale, 1);
 
 /**
  * W3-02b · the food-cost control room (owner / manager / bookkeeper; all ₪,

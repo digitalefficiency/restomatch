@@ -6,17 +6,13 @@ import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, Input, LinkButton, Money, Spinner, friendlyError, useToast } from '@/lib/components';
 import { moneyText } from '@/lib/components/money/format';
 import { useLocale, useT } from '@/lib/i18n/client';
-import { formatDay, formatPercent } from '@/lib/i18n/format';
+import { formatDay } from '@/lib/i18n/format';
 import type { Locale } from '@/lib/i18n/config';
 import { FSI, PDI } from '@/lib/i18n/translate';
 import { components } from '@/lib/i18n/messages/components';
 import { inventory as inventoryNs } from '@/lib/i18n/messages/inventory';
-import { dayText } from './inventory-ui';
+import { dayText, overTarget, pct } from './inventory-ui';
 
-/** Basis points → "31.4%". */
-function pct(bp: number | null | undefined, locale: Locale): string {
-  return bp == null ? '—' : formatPercent(bp / 10_000, locale, 1);
-}
 /** Agorot → ₪ text for a sentence (the frozen formatIls via moneyText). */
 function ils(agorot: number | null | undefined, locale: Locale, digits = 2): string {
   return agorot == null ? '—' : moneyText(agorot / 100, digits === 0 ? 'tile' : 'line', locale);
@@ -27,25 +23,23 @@ function ils(agorot: number | null | undefined, locale: Locale, digits = 2): str
  * (flag `inventoryCount`): opening + purchases − closing, as a % of food sales.
  * Its own KPI — never added into the invoice leak hero. "Unexplained usage"
  * (actual − theoretical) is T2 (solid badge + ₪ + one CTA) only above 2 points
- * of sales; otherwise it is calm.
+ * of sales; otherwise it is calm. The dish cost screen shows one line of it (`PeriodLine`).
  */
 export function PeriodCard({
-  compact = false,
   percentOnly = false,
   canEditSales = true,
 }: {
-  compact?: boolean;
   /** The chef (owner decision): the food cost % only — reads `foodCostPercent`, which carries no ₪ key. */
   percentOnly?: boolean;
   /** Food sales are a manager+ write (`setSales`, audited); the bookkeeper reads them. */
   canEditSales?: boolean;
 }) {
-  if (percentOnly) return <PercentCard compact={compact} />;
-  return <MoneyPeriodCard compact={compact} canEditSales={canEditSales} />;
+  if (percentOnly) return <PercentCard />;
+  return <MoneyPeriodCard canEditSales={canEditSales} />;
 }
 
 /** The chef's card: % and dates only. */
-function PercentCard({ compact }: { compact: boolean }) {
+function PercentCard() {
   const t = useT(inventoryNs);
   const tc = useT(components);
   const locale = useLocale();
@@ -82,16 +76,11 @@ function PercentCard({ compact }: { compact: boolean }) {
       ) : (
         <p className="mt-1 text-sm text-muted">{p.reason === 'needOpening' ? t('period.needOpening') : t('period.noCounts')}</p>
       )}
-      {compact ? (
-        <LinkButton href="/dashboard/inventory" size="sm" variant="secondary" className="touch-target mt-3">
-          {t('period.open')}
-        </LinkButton>
-      ) : null}
     </Card>
   );
 }
 
-function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditSales: boolean }) {
+function MoneyPeriodCard({ canEditSales }: { canEditSales: boolean }) {
   const t = useT(inventoryNs);
   const tc = useT(components);
   const locale = useLocale();
@@ -209,36 +198,19 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
             {p.purchaseFoodCost.salesAgorot == null ? <div className="mt-2">{salesForm}</div> : salesBy}
           </div>
         ) : null}
-        {compact ? (
-          <LinkButton href="/dashboard/inventory" size="sm" variant="secondary" className="touch-target mt-3">
-            {t('period.open')}
-          </LinkButton>
-        ) : null}
       </Card>
     );
   }
 
-
-  // Amber only on a full, plausible count: a partial or implausible one never reads as over target.
-  const overTarget = p.actualBp != null && p.actualBp > p.targetBp && p.coverageComplete && !p.implausible;
   return (
     <Card padding="md" data-testid="food-cost-period">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-            <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
-            {t('period.title')}
-          </h2>
-          <p className="text-xs text-muted">
-            {t('period.range', { from: dayText(p.opening.countDate, locale), to: dayText(p.closing.countDate, locale) })} · {t('period.separateNote')}
-          </p>
-        </div>
-        {compact ? (
-          <LinkButton href="/dashboard/inventory" size="sm" variant="ghost" className="touch-target">
-            {t('period.open')}
-          </LinkButton>
-        ) : null}
-      </div>
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <Calculator className="h-4 w-4 text-muted" aria-hidden="true" />
+        {t('period.title')}
+      </h2>
+      <p className="text-xs text-muted">
+        {t('period.range', { from: dayText(p.opening.countDate, locale), to: dayText(p.closing.countDate, locale) })} · {t('period.separateNote')}
+      </p>
 
       {p.implausible ? (
         <p className="mt-3 text-sm text-muted" data-testid="food-cost-implausible">
@@ -251,8 +223,8 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
         </span>
         {p.actualBp != null ? (
           <span className="text-sm text-muted">
-            {t('period.ofSales')} · <Money agorot={p.actualAgorot} context="tile" /> ·{' '}
-            <span className={overTarget ? 'font-semibold text-warn' : ''}>{t('period.target', { target: pct(p.targetBp, locale) })}</span>
+            {t('period.ofSales')} · <Money agorot={p.actualAgorot} context="inline" /> ·{' '}
+            <span className={overTarget(p) ? 'font-semibold text-warn' : ''}>{t('period.target', { target: pct(p.targetBp, locale) })}</span>
           </span>
         ) : null}
       </div>
@@ -280,18 +252,16 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
           {t('period.creditsToReceive', { value: ils(p.purchases.creditsToReceiveAgorot, locale, 0) })}
         </p>
       ) : null}
-      {!compact ? (
-        <p className="mt-1 text-xs text-subtle">
-          {t('period.purchasesNote', {
-            count: p.purchases.invoiceCount,
-            nonFood: ils(p.purchases.nonFoodAgorot, locale, 0),
-            beverages: ils(p.purchases.beverageAgorot, locale, 0),
-            dups: ils(p.purchases.duplicatesAgorot, locale, 0),
-          })}
-          {p.purchases.missingTotalCount > 0 ? <> {t('period.missingTotal', { count: p.purchases.missingTotalCount })}</> : null}
-        </p>
-      ) : null}
-      {!compact && (p.purchases.accruedAgorot > 0 || p.purchases.reversedAgorot > 0) ? (
+      <p className="mt-1 text-xs text-subtle">
+        {t('period.purchasesNote', {
+          count: p.purchases.invoiceCount,
+          nonFood: ils(p.purchases.nonFoodAgorot, locale, 0),
+          beverages: ils(p.purchases.beverageAgorot, locale, 0),
+          dups: ils(p.purchases.duplicatesAgorot, locale, 0),
+        })}
+        {p.purchases.missingTotalCount > 0 ? <> {t('period.missingTotal', { count: p.purchases.missingTotalCount })}</> : null}
+      </p>
+      {p.purchases.accruedAgorot > 0 || p.purchases.reversedAgorot > 0 ? (
         <div className="mt-2 text-xs text-muted" data-testid="receipt-basis">
           <p className="font-semibold">{t('period.receiptBasis')}</p>
           <ul className="mt-0.5 space-y-0.5">
@@ -312,7 +282,7 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
       <div className="mt-3 border-t border-line pt-3 text-sm">
         {p.salesAgorot != null && !(editingSales && p.salesSource === 'manual') ? (
           <p className="flex flex-wrap items-center gap-x-2 text-muted">
-            {t('period.sales')}: <Money agorot={p.salesAgorot} context="tile" className="font-semibold text-ink" />{' '}
+            {t('period.sales')}: <Money agorot={p.salesAgorot} context="inline" className="font-semibold text-ink" />{' '}
             <span className="text-sm">({p.salesSource === 'pos' ? t('period.salesPos') : t('period.salesManual')})</span>
             {p.salesSource === 'manual' && canEditSales ? (
               <Button
@@ -344,12 +314,12 @@ function MoneyPeriodCard({ compact, canEditSales }: { compact: boolean; canEditS
       {p.theoreticalAgorot != null && p.varianceAgorot != null ? (
         <div className="mt-3 border-t border-line pt-3 text-sm" data-testid="food-cost-variance">
           <p className="text-muted">
-            {t('period.theoretical')}: <Money agorot={p.theoreticalAgorot} context="tile" className="text-ink" />
+            {t('period.theoretical')}: <Money agorot={p.theoreticalAgorot} context="inline" className="text-ink" />
             {p.theoreticalBp != null ? <> ({pct(p.theoreticalBp, locale)})</> : null}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className="font-semibold text-ink">{t('period.variance')}:</span>
-            <Money agorot={p.varianceAgorot} context="tile" className={p.varianceAlert ? 'font-semibold text-ink' : 'text-ink'} />
+            <Money agorot={p.varianceAgorot} context="inline" className={p.varianceAlert ? 'font-semibold text-ink' : 'text-ink'} />
             {p.varianceBp != null ? <span className="text-muted">({pct(p.varianceBp, locale)})</span> : null}
             {p.varianceAlert ? <Badge tone="warning-solid">{t('period.varianceAlert')}</Badge> : null}
           </div>

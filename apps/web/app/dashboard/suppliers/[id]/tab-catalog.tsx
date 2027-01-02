@@ -1,7 +1,7 @@
 import { Boxes, Upload } from 'lucide-react';
 import { auth } from '@/auth';
 import { createServerCaller } from '@/lib/trpc/server';
-import { Card, EmptyState, LinkButton } from '@/lib/components';
+import { EmptyState, LinkButton } from '@/lib/components';
 import { getT } from '@/lib/i18n/server';
 import { suppliers as suppliersNs } from '@/lib/i18n/messages/suppliers';
 import { CatalogBrowser } from '../../catalog/browser';
@@ -33,18 +33,19 @@ export async function SupplierCatalogTab({ supplierId }: { supplierId: string })
   if (initial.length === 0) {
     return (
       <div className="space-y-6">
-      <Card elevated>
-        <EmptyState
-          icon={<Boxes className="h-6 w-6" />}
-          title={t('catalogTab.emptyTitle')}
-          description={t('catalogTab.emptyBody')}
-          action={
+      <EmptyState
+        kind="first-use"
+        icon={<Boxes />}
+        title={t('catalogTab.emptyTitle')}
+        description={t('catalogTab.emptyBody')}
+        action={
+          canEdit ? (
             <LinkButton href={importHref} variant="secondary" size="sm">
               <Upload className="h-4 w-4" aria-hidden="true" /> {t('catalogTab.import')}
             </LinkButton>
-          }
-        />
-      </Card>
+          ) : null
+        }
+      />
       <ImportHistory supplierId={supplierId} />
       </div>
     );

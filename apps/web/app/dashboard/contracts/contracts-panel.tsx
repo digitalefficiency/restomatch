@@ -320,14 +320,14 @@ export function ContractsPanel({
           }
         />
       ) : rows.length === 0 ? (
-        canManage ? (
-          <EmptyState
-            kind="first-use"
-            icon={<FileSignature className="h-6 w-6" />}
-            title={t('list.emptyTitle')}
-            description={t('list.emptyBody')}
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
+        <EmptyState
+          kind="first-use"
+          icon={<FileSignature />}
+          title={t('list.emptyTitle')}
+          description={t('list.emptyBody')}
+          action={
+            canManage ? (
+              <div className="flex flex-wrap gap-2">
                 <Button variant={addVariant} onClick={() => setAdding(true)}>
                   {t('queue.addContract')}
                 </Button>
@@ -335,11 +335,9 @@ export function ContractsPanel({
                   {t('queue.importList')}
                 </LinkButton>
               </div>
-            }
-          />
-        ) : (
-          <EmptyState icon={<FileSignature className="h-6 w-6" />} title={t('list.emptyTitle')} description={t('list.emptyBody')} />
-        )
+            ) : null
+          }
+        />
       ) : shown.length === 0 ? (
         <EmptyState
           kind="no-results"

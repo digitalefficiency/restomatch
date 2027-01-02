@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Search } from 'lucide-react';
+import { Boxes, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Button,
@@ -15,6 +15,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Input,
+  LinkButton,
   LoadMore,
   Spinner,
   cn,
@@ -212,7 +213,41 @@ export function NamesGrid({ initial, canEdit }: { initial: ListOutput; canEdit: 
           <Spinner className="h-4 w-4" /> {t('names.loading')}
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState title={missingOnly && !search ? t('names.allDone') : t('names.empty')} />
+        missingOnly && !search ? (
+          <EmptyState kind="inbox-zero" title={t('names.allDone')} />
+        ) : search ? (
+          <EmptyState
+            kind="no-results"
+            title={t('names.empty')}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRawSearch('');
+                  setSearch('');
+                  setMissingOnly(false);
+                }}
+              >
+                {tc('ds.emptyState.clearFilters')}
+              </Button>
+            }
+          />
+        ) : (
+          // Products come in with the catalog's price lists.
+          <EmptyState
+            kind="first-use"
+            icon={<Boxes />}
+            title={t('names.empty')}
+            action={
+              canEdit ? (
+                <LinkButton href="/dashboard/catalog" variant="secondary" size="sm">
+                  {t('names.breadcrumb')}
+                </LinkButton>
+              ) : null
+            }
+          />
+        )
       ) : (
         <Card elevated padding="none" className={cn('overflow-hidden transition-opacity', q.isFetching && 'opacity-80')}>
           <ul role="list" className="divide-y divide-line/60">

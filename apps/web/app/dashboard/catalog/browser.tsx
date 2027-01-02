@@ -353,7 +353,8 @@ export function CatalogBrowser({
         <ErrorNotice message={t('browser.error')} />
       ) : items.length === 0 && !creating ? (
         <EmptyState
-          icon={<Boxes className="h-6 w-6" />}
+          kind={filtered ? 'no-results' : 'first-use'}
+          icon={filtered ? undefined : <Boxes />}
           title={filtered ? t('browser.noResultsTitle') : t('browser.emptyTitle')}
           description={filtered ? undefined : t('browser.emptyBody')}
           action={
@@ -364,7 +365,7 @@ export function CatalogBrowser({
                 >
                   {t('browser.firstImport')}
                 </LinkButton>
-              ) : undefined
+              ) : null
             ) : (
               <Button
                 variant="secondary"

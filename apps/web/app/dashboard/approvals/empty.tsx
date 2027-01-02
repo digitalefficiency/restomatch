@@ -8,30 +8,17 @@
  * The title keeps today's level-2 heading (list.tsx:1422, P11e) as `<span role="heading" aria-level={2}>`:
  * `EmptyState` renders its title inside a `<p>`, where an `<h2>` would be invalid nesting (D33).
  */
-import { CheckCircle2 } from 'lucide-react';
 import { useT } from '@/lib/i18n/client';
 import { approvals } from '@/lib/i18n/messages/approvals';
 import { EmptyState } from '@/lib/components/EmptyState';
 import type { DeskMode } from './desk-types';
 
 /**
- * INV-04 slice 10 (SPEC §5.5; KNOWN-ISSUES "הכול מטופל"): nothing is open for anyone, in calm grey: a grey mark, never
- * the green of DS3's inbox zero. EmptyState's inline layout with a grey chip, local to the desk until a grey "all
- * handled" is promoted to the shared state (the pull request's "Promote to shared").
+ * INV-04 slice 10 (SPEC §5.5; KNOWN-ISSUES "הכול מטופל"): nothing is open for anyone, in calm grey (`quiet`), never
+ * the green of DS3's inbox zero. In the middle of the panel, as the reference draws it (`.ev-empty`).
  */
 function AllHandled({ title, description }: { title: React.ReactNode; description?: string }) {
-  return (
-    <div data-empty-kind="inbox-zero" className="flex flex-col items-center gap-0 text-center">
-      <div
-        data-testid="approvals-empty-mark"
-        className="mb-2 flex size-9 items-center justify-center rounded-full border border-line bg-surface-sunken text-fg-secondary"
-      >
-        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-      </div>
-      <p className="text-body-sm font-semibold text-fg">{title}</p>
-      {description ? <p className="mt-1 max-w-sm text-body-sm text-fg-secondary">{description}</p> : null}
-    </div>
-  );
+  return <EmptyState kind="inbox-zero" quiet variant="inline" align="center" title={title} description={description} />;
 }
 
 /**

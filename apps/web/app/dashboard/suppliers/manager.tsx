@@ -177,19 +177,28 @@ export function SupplierManager({ canEdit = true }: { canEdit?: boolean } = {}) 
 
       {suppliers.length === 0 && !creating ? (
         <EmptyState
-          icon={<Truck className="h-6 w-6" />}
+          kind="first-use"
+          icon={<Truck />}
           title={t('manager.emptyTitle')}
           description={t('manager.emptyBody')}
           action={
             canEdit ? (
-              <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+              <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> {t('manager.add')}
               </Button>
-            ) : undefined
+            ) : null
           }
         />
       ) : visible.length === 0 && suppliers.length > 0 ? (
-        <p className="py-6 text-center text-sm text-subtle">{t('manager.noMatch')}</p>
+        <EmptyState
+          kind="no-results"
+          title={t('manager.noMatch')}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setFilter('')}>
+              {tc('ds.emptyState.clearFilters')}
+            </Button>
+          }
+        />
       ) : (
         <ul className="space-y-3">
           {visible.map((s) => (

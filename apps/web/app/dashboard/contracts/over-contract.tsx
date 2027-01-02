@@ -116,11 +116,7 @@ export async function OverContractCard({ variant = 'full' }: { variant?: 'full' 
         }
       />
       {lines.length === 0 ? (
-        <EmptyState
-          icon={<FileWarning className="h-6 w-6" />}
-          title={t('over.emptyTitle')}
-          description={t('over.emptyBody')}
-        />
+        <EmptyState kind="inbox-zero" title={t('over.emptyTitle')} description={t('over.emptyBody')} />
       ) : (
         <Card elevated padding="none" className="overflow-x-auto">
           <table className="w-full text-sm">

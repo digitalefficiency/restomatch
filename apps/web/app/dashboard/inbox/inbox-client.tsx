@@ -255,12 +255,20 @@ export function InboxClient(props: Props) {
       {messages.length === 0 ? (
         props.filter === 'all' ? (
           <EmptyState
-            icon={<Mail className="h-6 w-6" />}
+            kind="first-use"
+            icon={<Mail />}
             title={t('inbox.emptyTitle')}
             description={t('inbox.emptyDescription', { settings: t('inbox.settingsLink') })}
+            action={
+              props.canList ? (
+                <LinkButton href="/dashboard/inbox?view=settings" variant="secondary" size="sm">
+                  {t('inbox.settingsLink')}
+                </LinkButton>
+              ) : null
+            }
           />
         ) : (
-          <EmptyState icon={<Mail className="h-6 w-6" />} title={t(`inbox.emptyView.${props.filter}`)} />
+          <EmptyState kind="inbox-zero" title={t(`inbox.emptyView.${props.filter}`)} />
         )
       ) : (
         <ul className="space-y-3" data-testid="ingest-messages">

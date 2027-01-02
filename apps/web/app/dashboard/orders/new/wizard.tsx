@@ -13,8 +13,10 @@ import {
   Plus,
   Repeat,
   Search,
+  ShoppingCart,
   Trash2,
   TriangleAlert,
+  Truck,
   Upload,
   X,
 } from 'lucide-react';
@@ -1030,13 +1032,16 @@ export function NewOrderWizard({
               </div>
             ) : (suppliers.data ?? []).length === 0 ? (
               <EmptyState
+                kind="first-use"
+                variant="inline"
+                icon={<Truck />}
                 title={t('wizard.noSuppliers')}
                 action={
                   canEditSupplier(role) ? (
                     <LinkButton href="/dashboard/suppliers?view=manage" size="sm">
                       {t('wizard.addSupplier')}
                     </LinkButton>
-                  ) : undefined
+                  ) : null
                 }
               />
             ) : (
@@ -1202,7 +1207,14 @@ export function NewOrderWizard({
 
             <Card elevated>
               {lines.length === 0 ? (
-                <EmptyState title={t('wizard.emptyOrderTitle')} description={t('wizard.emptyOrderBody')} />
+                <EmptyState
+                  kind="first-use"
+                  variant="inline"
+                  icon={<ShoppingCart />}
+                  title={t('wizard.emptyOrderTitle')}
+                  description={t('wizard.emptyOrderBody')}
+                  action={null}
+                />
               ) : (
                 <ul className="space-y-3" data-testid="order-lines">
                   {lines.map((l) => {

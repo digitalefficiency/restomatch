@@ -24,7 +24,7 @@ export const en: Shape<typeof he> = {
     unsaved: 'Unsaved changes: {count}.',
     keyboardHint: 'Enter / ↓ next row · ↑ previous · Ctrl+S to save',
     empty: 'No products to show.',
-    allDone: 'Every product has an English name. 🎉',
+    allDone: 'Every product has an English name.',
     loading: 'Loading products…',
     readOnly: 'View only',
     loadMore: 'Load more',

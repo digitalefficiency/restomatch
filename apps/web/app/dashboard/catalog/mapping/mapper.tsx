@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Boxes, Check, Plus, Search } from 'lucide-react';
+import { Check, Plus, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import {
   Badge,
@@ -118,7 +118,7 @@ export function SkuMapper({ initial, chef = false }: { initial: UnmappedSku[]; c
         </div>
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={<Boxes className="h-6 w-6" />}
+          kind="inbox-zero"
           title={t('mapping.emptyTitle')}
           description={chef ? t('mapping.chefEmptyBody') : t('mapping.emptyBody')}
         />

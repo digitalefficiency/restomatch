@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@restomatch/api';
-import { Boxes, Check, Plus, Search, Undo2 } from 'lucide-react';
+import { Check, Plus, Search, Undo2 } from 'lucide-react';
 import { trpc } from '@/lib/trpc/client';
 import { Badge, Button, Card, EmptyState, Input, friendlyError, useToast } from '@/lib/components';
 import { Money } from '@/lib/components/money';
@@ -114,11 +114,7 @@ export function LinkQueue({ initial }: { initial: Queue }) {
 
   if (rows.length === 0) {
     return (
-      <EmptyState
-        icon={<Boxes className="h-6 w-6" />}
-        title={t('linkQueue.emptyTitle')}
-        description={t('linkQueue.emptyBody')}
-      />
+      <EmptyState kind="inbox-zero" title={t('linkQueue.emptyTitle')} description={t('linkQueue.emptyBody')} />
     );
   }
 

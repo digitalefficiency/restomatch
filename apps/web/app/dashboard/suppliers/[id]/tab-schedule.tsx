@@ -139,25 +139,24 @@ export function SupplierScheduleTab({
 
   if (current.length === 0) {
     return (
-      <Card elevated>
-        <EmptyState
-          icon={<CalendarClock className="h-6 w-6" />}
-          title={t('schedule.emptyTitle')}
-          description={hasSaved ? t('schedule.clearedPending') : t('schedule.emptyBody')}
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setRowsAnd([newWindow()])}>
-                <Plus className="h-4 w-4" aria-hidden="true" /> {t('schedule.define')}
+      <EmptyState
+        kind="first-use"
+        icon={<CalendarClock />}
+        title={t('schedule.emptyTitle')}
+        description={hasSaved ? t('schedule.clearedPending') : t('schedule.emptyBody')}
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setRowsAnd([newWindow()])}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> {t('schedule.define')}
+            </Button>
+            {hasSaved ? (
+              <Button variant="danger" size="sm" loading={update.isPending} onClick={save}>
+                {t('schedule.saveCleared')}
               </Button>
-              {hasSaved ? (
-                <Button variant="danger" size="sm" loading={update.isPending} onClick={save}>
-                  {t('schedule.saveCleared')}
-                </Button>
-              ) : null}
-            </div>
-          }
-        />
-      </Card>
+            ) : null}
+          </div>
+        }
+      />
     );
   }
 

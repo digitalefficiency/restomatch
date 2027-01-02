@@ -138,11 +138,7 @@ async function Leaks({ searchParams }: { searchParams: SearchParams }) {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState
-          icon={<TrendingUp className="h-6 w-6" />}
-          title={t('detective.emptyTitle')}
-          description={t('detective.emptyDescription')}
-        />
+        <EmptyState kind="inbox-zero" title={t('detective.emptyTitle')} description={t('detective.emptyDescription')} />
       ) : (
         <div className="space-y-8">
           {/* At-a-glance totals of the price trend — calm warn tone, not the leak's danger. */}
