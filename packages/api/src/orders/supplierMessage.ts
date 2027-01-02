@@ -8,6 +8,7 @@
  * loads the rows; placeOrder enqueues exactly this text and
  * orders.supplierMessagePreview shows exactly this text before sending.
  */
+import { bidiName } from '../notifications/copy/fill';
 
 export interface SupplierMessageInput {
   /** Short reference the supplier can quote back (PO id prefix), when the PO exists. */
@@ -34,7 +35,7 @@ export function renderSupplierMessage(d: SupplierMessageInput): { subject: strin
   const from = d.restaurant.businessId
     ? `מאת: ${d.restaurant.name} (ח.פ. ${d.restaurant.businessId})`
     : `מאת: ${d.restaurant.name}`;
-  const contactParts = [d.contact?.name, d.contact?.phone, d.contact?.email].filter(
+  const contactParts = [d.contact?.name && bidiName(d.contact.name, 'he', d.contact.phone ?? ''), d.contact?.phone, d.contact?.email].filter(
     (x): x is string => !!x && x.trim().length > 0,
   );
   const delivery = d.expectedDeliveryAt
@@ -46,7 +47,7 @@ export function renderSupplierMessage(d: SupplierMessageInput): { subject: strin
         year: 'numeric',
       })}`
     : 'אספקה מבוקשת: לתיאום מול המסעדה';
-  const items = d.lines.map((l) => `• ${l.name?.trim() || 'פריט'} — ${formatOrderQty(l.qtyOrdered)} ${l.unit}`);
+  const items = d.lines.map((l) => `• ${bidiName(l.name?.trim() || 'פריט', 'he')} — ${formatOrderQty(l.qtyOrdered)} ${l.unit}`);
   const body = [
     `הזמנה לספק ${d.supplierName}`,
     from,

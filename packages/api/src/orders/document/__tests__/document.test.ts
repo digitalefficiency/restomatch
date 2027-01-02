@@ -16,6 +16,7 @@ import {
 } from '..';
 import { isolated, visualLine } from '../bidi';
 import { drawChunks } from '../pdf';
+import { renderSupplierMessage } from '../../supplierMessage';
 import { pdfLeftEdge, pdfPages } from '../../../__tests__/helpers/pdf-text';
 
 const base: BuildOrderDocumentInput = {
@@ -70,6 +71,25 @@ describe('integer-agorot money', () => {
 });
 
 describe('text renderers', () => {
+  it('an English product name does not part the quantity from its unit', () => {
+    const line = { ...base.lines[0]!, rawDescription: 'Mozzarella di Bufala' };
+    const doc = buildOrderDocument({ ...base, showPrices: false, lines: [line] });
+    const plain = renderSupplierMessage({
+      supplierName: base.supplierName,
+      restaurant: { name: base.restaurantName },
+      contact: { name: 'Dana', phone: '050-1234567' },
+      expectedDeliveryAt: null,
+      lines: [{ name: line.rawDescription, qtyOrdered: line.qtyOrdered, unit: line.unit }],
+      tz: base.timezone,
+    }).body;
+    // The isolate also leaves the line's direction to its Hebrew words, in apps that take it from the first letter.
+    const name = '\u2068Mozzarella di Bufala\u2069';
+    expect(plain).toContain(`• ${name} — 2.5 ק״ג`);
+    expect(plain).toContain('איש קשר: \u2068Dana\u2069 · 050-1234567');
+    expect(renderOrderEmailText(doc)).toContain(`${name} — 2.5 ק״ג`);
+    expect(renderOrderWhatsappText(doc)).toContain(`${name} 2.5 ק״ג`);
+  });
+
   it('email text lists SKU, agreed price, line totals and the order total', () => {
     const text = renderOrderEmailText(buildOrderDocument(base));
     expect(text).toContain('• מק״ט TOM-01 · עגבניות — 2.5 ק״ג × 7.33 ₪ = 18.33 ₪');
