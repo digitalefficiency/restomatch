@@ -2,6 +2,7 @@ import { AWAITING_QUESTION_SQL } from './awaiting-question';
 import { DECISION_KEY_SQL, effectSql, type ClaimStatus, type Effect } from './decisions';
 import { sql, type Database } from '@restomatch/db';
 import { scanAwaitingCountSql } from './awaiting-count';
+import { CHECKED_SQL } from './checked';
 import { LEAK_FILTER, LIVE_DUPLICATE, lineFilter, originalChecked, viewInvoicesSql, type ViewSpec } from './leak-views';
 import { confirmedCopySql, heldNonPurchaseSql, includedInLiveCarrierSql, isPurchaseSql } from './included';
 export { includedInLiveCarrierSql } from './included';
@@ -48,6 +49,7 @@ export interface LeakHero {
   caughtBeforePaymentIls: number;
   recoveredIls: number;
   invoiceCount: number;
+  /** Invoices that were compared with something (CHECKED_SQL): never one that still waits for its order. */
   matchedInvoiceCount: number;
   invoicesWithLeak: number;
   /** Invoices waiting for a PO link (unmatched / consolidated / unordered) — in neither leak nor spend. */
@@ -166,7 +168,7 @@ export async function computeLeakHero(
       (SELECT hi FROM b) AS hi,
       COALESCE(SUM(total_excl) FILTER (WHERE NOT pending_link AND NOT dup_copy), 0) AS spend,
       (SELECT COUNT(*) FROM inv) AS invoice_count,
-      COUNT(*) FILTER (WHERE matched) AS matched_count,
+      COUNT(*) FILTER (WHERE ${CHECKED_SQL}) AS matched_count,
       COALESCE(SUM(LEAST(raw_leak, total)), 0) AS leak,
       COALESCE(SUM(LEAST(raw_leak, total)) FILTER (WHERE status <> 'paid'), 0) AS caught,
       COALESCE(SUM(LEAST(raw_recovered, LEAST(raw_leak, total))), 0) AS recovered,
