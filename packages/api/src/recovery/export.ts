@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { sql, type Database, type RecoveryStatus } from '@restomatch/db';
+import { csvCell } from '../exports/csv';
 import { listClaims, MAX_CLAIMS } from './service';
 
 /**
@@ -113,7 +114,6 @@ export function moneyColumns(head: readonly string[]): number[] {
   return head.flatMap((c, i) => (c.endsWith('_ils') ? [i] : []));
 }
 
-const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 const csv = (head: readonly string[], rows: string[][]) => [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
 
 export async function exportRecovery(
