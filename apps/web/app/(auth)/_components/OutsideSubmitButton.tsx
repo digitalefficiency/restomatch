@@ -7,11 +7,11 @@ type ButtonProps = React.ComponentProps<typeof Button>;
 
 /**
  * A submit button that lives OUTSIDE its <form> and joins it through the `form`
- * attribute. Used for the secondary sign-in actions (email link): the form's
- * only in-tree submit stays the password one, so Enter in the password field
- * always tries the password (a form's implicit submission uses its first
- * submit button). `useFormStatus` can't see an outside button, so the pending
- * state is its own: disabled + spinner from the click until the page changes.
+ * attribute. Used for the secondary sign-in actions (email link). Enter in a
+ * field presses the form's first submit button in PAGE order, so also this one
+ * when it stands before the form: put an EnterSubmit before it there.
+ * `useFormStatus` can't see an outside button, so the pending state is its own:
+ * disabled + spinner from the click until the page changes.
  */
 export function OutsideSubmitButton({
   form,
